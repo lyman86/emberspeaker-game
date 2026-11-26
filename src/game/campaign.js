@@ -122,13 +122,27 @@ export class Campaign extends Episode1 {
     this.g.ui.banner('北行驿道已开放','营地北侧 · 第二集《腐林疫歌》');
     this.g.ui.toast('小地图中可查看出口，任务栏会记录当前目标');
   }
+  guideTo(id,label) {
+    const {level,npcs,enemies}=this.g;
+    const target=npcs?.find(n=>n.id===id)??level.interactions?.find(t=>t.id===id)
+      ??enemies?.find(e=>e.alive&&(e.type===id||e.tag===id));
+    const trigger=level.def?.triggers.find(t=>t.id===id);
+    const pos=target?.pos??(trigger&&level.center(trigger.x,trigger.z));
+    const name=label??target?.name??trigger?.label;
+    if(pos&&name)return {x:pos.x,z:pos.z,label:name};
+    return null;
+  }
   guidance() {
     const g=this.g,f=this.second,id=g.level.id;
     const at=(x,z,label)=>({x:x*4+2,z:z*4+2,label});
     if(id==='crypt'&&this.flags.bossDead)return this.flags.counter1?at(16,9,'余烬之门 · 返回营地'):at(16,4,'缄默之钟 · 完成反鸣');
+    if(id==='crypt')return this.flags.key?this.guideTo('boss','击败缄默守墓人'):this.guideTo('elite','击败骨卫队长 · 取得钥匙');
     if(id==='camp'){
       if(this.stage==='epilogue')return at(12,20,'向罗兰复命');
       if(this.stage==='done')return at(19,16,'北行驿道 · 第二集');
+      if(this.stage==='prepare')return this.guideTo('bram','找布拉姆领取补给');
+      if(this.stage==='graveyard'||this.stage==='crypt')return this.guideTo('crypt_door');
+      return this.guideTo('roland','与罗兰交谈');
     }
     if(id==='forest'){
       if(!f.messenger)return at(21,48,'翻倒马车 · 寻找信使');

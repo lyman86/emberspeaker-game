@@ -764,11 +764,14 @@ for(const [cls,list] of Object.entries(CLASS_SKILLS)) {
     s.unlock=[1,1,2,4,6,1,10][i];
     if(!canUpgradeSlot(i)){s.rankDescriptions=[s.desc];return;}
     s.third??='冷却时间缩短 15%。';
-    s.fifth??='余烬回响：0.3 秒后追加一次无消耗的技能效果。';
+    s.fifth??='单次释放的伤害、治疗和护盾效果比第 1 阶提高 75%。';
     s.rankDescriptions=[s.desc,'伤害、治疗和护盾效果比第 1 阶提高 20%。',s.third,'伤害、治疗和护盾效果比第 1 阶提高 40%。',s.fifth];
     const fire=s.fire;
     s.fire=function(g,p,aim){
-      const rank=p.rank(s), mul=rank>=4?1.4:rank>=2?1.2:1;
+      const rank=p.rank(s);
+      const mul=rank>=5&&i!==6?1.75
+        :rank>=4?1.4
+        :rank>=2?1.2:1;
       const ranked=new Proxy(p,{get(target,key){
         if(key==='roll')return(a,b,school)=>{const result=target.roll(a,b,school);return {...result,v:Math.round(result.v*mul)};};
         if(key==='heal')return(n,quiet)=>target.heal(n*mul,quiet);
@@ -779,7 +782,6 @@ for(const [cls,list] of Object.entries(CLASS_SKILLS)) {
       fire.call(s,g,ranked,aim);
       if(s.id==='raise')for(const a of g.allies.slice(beforeAllies))a.damageMul=mul;
       if(s.id==='shield')p.shield*=mul;
-      if(rank>=5 && i<6)g.after(0.3,()=>{if(p.alive)fire.call(s,g,ranked,aim);});
     };
     SKILL[s.id]=s;
   });

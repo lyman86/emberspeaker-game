@@ -19,6 +19,20 @@ export const RARITY = {
 
 /** Base types. cls limits who may equip (weapons/offhands); armour is shared. */
 export const BASES = {
+  clockbracer:{slot:'gloves',name:'机簧护手',armor:5,icon:'gloves',visual:'gloves',minLevel:24,fixed:{cdr:1.6,atkSpd:1}},
+  skyboots:{slot:'boots',name:'铁羽踏靴',armor:6,icon:'boots',visual:'boots',minLevel:24,fixed:{move:3.4,hazardResist:1}},
+  redsignet:{slot:'ring',name:'赤蜡戒指',icon:'ring',visual:'ring',minLevel:26,fixed:{lifeHit:3,crit:1.4}},
+  mistcloak:{slot:'chest',name:'血雾皮衣',armor:13,icon:'leather',visual:'leather',minLevel:26,fixed:{move:2.2,vit:2}},
+  voidmantle:{slot:'chest',name:'裂隙法衣',armor:11,icon:'robe',visual:'robe',minLevel:28,fixed:{resRegen:.75,eliteDmg:1.6}},
+  anchorstone:{slot:'amulet',name:'锚石坠子',icon:'amulet',visual:'amulet',minLevel:28,fixed:{hazardResist:2.1,vit:3}},
+  dawnhelm:{slot:'helm',name:'守钟盔',armor:9,icon:'helm',visual:'helm',minLevel:30,fixed:{vit:4,exposedDmg:1.8}},
+  ashenplate:{slot:'chest',name:'灰金重甲',armor:19,icon:'chest',visual:'chest',minLevel:30,fixed:{eliteDmg:1.7,armor:5}},
+  moonplate:{slot:'chest',name:'月纹重甲',armor:18,icon:'chest',visual:'chest',minLevel:22,fixed:{vit:3,regen:1}},
+  aldersuede:{slot:'chest',name:'银叶皮装',armor:12,icon:'leather',visual:'leather',minLevel:22,fixed:{move:3,dex:2}},
+  witnessrobe:{slot:'chest',name:'见证法衣',armor:10,icon:'robe',visual:'robe',minLevel:22,fixed:{resRegen:.65,cdr:1}},
+  slagplate:{slot:'chest',name:'熔纹重甲',armor:17,icon:'chest',visual:'chest',minLevel:20,fixed:{hazardResist:2,vit:3}},
+  ventleather:{slot:'chest',name:'回风皮装',armor:11,icon:'leather',visual:'leather',minLevel:20,fixed:{move:3}},
+  castrobe:{slot:'chest',name:'铸铭法衣',armor:9,icon:'robe',visual:'robe',minLevel:20,fixed:{resRegen:.6,cdr:1}},
   rimeplate:{slot:'chest',name:'寒铸重甲',armor:16,icon:'chest',visual:'chest',minLevel:18,fixed:{hazardResist:2}},
   channelrobe:{slot:'chest',name:'静祷法衣',armor:9,icon:'robe',visual:'robe',minLevel:18,fixed:{resRegen:.5,cdr:1}},
   stalkerleather:{slot:'chest',name:'裂誓猎装',armor:11,icon:'leather',visual:'leather',minLevel:18,fixed:{eliteDmg:2}},
@@ -85,6 +99,21 @@ export const AFFIXES = {
  * They only drop in the field (elites, bosses, rare chance from normal monsters at higher levels).
  */
 export const LEGENDARIES = [
+  {id:'escapementgrip',name:'科尔兹的擒纵手甲',base:'clockbracer',episode:9,power:'固定提供冷却缩减与攻速。'},
+  {id:'featherlead',name:'铁羽配重靴',base:'skyboots',episode:9,power:'固定提供移动速度与场地伤害抗性。'},
+  {id:'bloodwitness',name:'赤月债契印戒',base:'redsignet',episode:10,power:'固定提供击中回血与暴击。'},
+  {id:'libertyhide',name:'逃债者的夜衣',base:'mistcloak',episode:10,power:'固定提高移动速度与体质。'},
+  {id:'wingsunder',name:'乌列尔的断翼法衣',base:'voidmantle',episode:11,power:'固定提高资源回复与对精英的伤害。'},
+  {id:'anchorheart',name:'裂锚心坠',base:'anchorstone',episode:11,power:'固定提高场地伤害抗性与体质。'},
+  {id:'lastwatch',name:'黎明值夜盔',base:'dawnhelm',episode:12,power:'固定提高体质与对破绽敌人的伤害。'},
+  {id:'unboundplate',name:'无主王座之甲',base:'ashenplate',episode:12,power:'固定提供护甲与对精英的伤害。'},
+  {id:'oathwrap',name:'断誓护腕',base:'gloves',flag:'oathwrap',episode:8,power:'打断罗兰的誓阵或破开双子束线时，回复 10 点资源，冷却 12 秒。'},
+  {id:'branchboots',name:'折枝行靴',base:'boots',flag:'branchboots',episode:8,power:'及时走出锁定的追誓重斩后，9 秒内下次闪避冷却缩短 18%，触发间隔 10 秒。'},
+  {id:'witnessband',name:'见证者之戒',base:'ring',flag:'witnessband',episode:8,power:'在罗兰或双子收招时命中，可强化接下来一次主动攻击 8%，冷却 10 秒。'},
+  {id:'silvermantle',name:'银月肩衣',base:'moonplate',flag:'silvermantle',episode:8,power:'受到首领重击扣血时，移动速度提高 12% 持续 3 秒，冷却 18 秒。'},
+  {id:'forgegauntlet',name:'压炉手甲',base:'gloves',flag:'forgegauntlet',episode:7,power:'成功泄压后 5 秒内，下次主动命中回复 12 点职业资源，冷却 12 秒。'},
+  {id:'forgeboots',name:'背风踏靴',base:'boots',flag:'forgeboots',episode:7,power:'踏入炉台的冷却走道时获得 3 秒移动速度 +12%，冷却 12 秒。'},
+  {id:'forgeoath',name:'锻痕誓戒',base:'ring',flag:'forgeoath',episode:7,power:'对熔心矿坑首领的收招破绽额外造成 10% 伤害。'},
   {id:'warmmantle',name:'余火守夜衣',base:'channelrobe',flag:'warmmantle',episode:6,power:'寒脊暴雪、冰枪及安魂场地伤害降低 20%；可与暖誓经文叠加。'},
   {id:'thawseal',name:'融誓指环',base:'ring',flag:'thawseal',episode:6,power:'对处于收招或安魂中断破绽中的寒脊首领额外造成 12% 伤害。'},
   {id:'requiemgrip',name:'噤声者之握',base:'gloves',flag:'requiemgrip',episode:6,power:'打断安魂曲时回复 18 点职业资源（冷却 8 秒）。'},

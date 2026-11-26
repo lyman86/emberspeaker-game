@@ -17,6 +17,7 @@ attribute vec3 pdata;   // x: atlas cell, y: rotation, z: align-to-velocity flag
 attribute vec3 vel;
 uniform float scale;
 uniform vec3 ambient;
+uniform int lightCount;
 uniform vec3 lightPos[12];
 uniform vec4 lightCol[12]; // rgb * intensity, w = range
 varying vec4 vColor;
@@ -31,6 +32,7 @@ void main() {
 #ifdef LIT
   vec3 L = ambient;
   for (int i = 0; i < 12; i++) {
+    if (i >= lightCount) break;
     float d = distance(wp, lightPos[i]);
     float f = max(0.0, 1.0 - d / max(lightCol[i].w, 0.001));
     L += lightCol[i].rgb * f * f;
@@ -120,6 +122,10 @@ export class Particles {
     this.alpha = new Float32Array(max);
     this.spin = new Float32Array(max);
     this.active = 0;
+    this.renderAttributes = Object.values(g.attributes);
+    this.fields = [[this.pos,3],[this.col,4],[this.size,1],[this.data,3],[this.vel,3],[this.life,1],
+      [this.maxLife,1],[this.s0,1],[this.s1,1],[this.c0,3],[this.c1,3],[this.grav,1],[this.drag,1],
+      [this.alpha,1],[this.spin,1],[this.age0,1]];
     this.mat = new THREE.ShaderMaterial({
       vertexShader: VERT,
       fragmentShader: FRAG.replace('OPACITY', additive ? '0.0' : '1.0'),
@@ -127,6 +133,7 @@ export class Particles {
       uniforms: {
         scale: { value: 800 }, atlas: { value: atlas }, gain: { value: flip ? 1 : additive ? 0.55 : 1 }, camUpY: { value: 0.6 },
         ambient: { value: new THREE.Color(0.5, 0.5, 0.55) },
+        lightCount: { value: 0 },
         lightPos: { value: Array.from({ length: 12 }, () => new THREE.Vector3(0, -999, 0)) },
         lightCol: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 1)) },
       },
@@ -139,6 +146,8 @@ export class Particles {
     });
     this.points = new THREE.Points(g, this.mat);
     this.points.frustumCulled = false;
+    this.points.visible = false;
+    g.setDrawRange(0, 0);
     this.points.renderOrder = additive ? 11 : 10;
     scene.add(this.points);
   }
@@ -154,8 +163,7 @@ export class Particles {
     const spread = o.spread ?? 1;
     const cells = TEX[o.tex ?? 'glow'] ?? TEX.glow;
     for (let k = 0; k < count; k++) {
-      const i = this.cursor;
-      this.cursor = (this.cursor + 1) % this.max;
+      const i = this.active < this.max ? this.active++ : this.cursor++ % this.max;
       const r = o.radius ?? 0;
       let ox = 0, oy = 0, oz = 0;
       if (r) {
@@ -205,23 +213,30 @@ export class Particles {
     if (!this.lit) return;
     const h = gfx.hemi;
     U.ambient.value.copy(h.color).lerp(h.groundColor, 0.5).multiplyScalar(h.intensity * 0.55);
-    const ls = [gfx.playerLight, ...gfx.fxLights, ...gfx.torchLights];
-    for (let i = 0; i < 12; i++) {
-      const l = ls[i];
-      if (!l || l.intensity <= 0) { U.lightCol.value[i].set(0, 0, 0, 1); continue; }
+    let i = 0;
+    for (const l of gfx.pointLights) {
+      if (l.intensity <= 0) continue;
       U.lightPos.value[i].copy(l.position);
       const k = Math.min(4, l.intensity * 0.02);
       U.lightCol.value[i].set(l.color.r * k, l.color.g * k, l.color.b * k, (l.distance || 20) * 0.9);
+      i++;
     }
+    U.lightCount.value = i;
   }
 
   update(dt, viewportH, fovDeg) {
+    if (!this.active) return;
     this.mat.uniforms.scale.value = viewportH / (2 * Math.tan((fovDeg * Math.PI) / 360));
     const { pos, vel, life, maxLife, col, size, data } = this;
-    for (let i = 0; i < this.max; i++) {
-      if (life[i] <= 0) { if (size[i] !== 0) size[i] = 0; continue; }
+    for (let i = 0; i < this.active; i++) {
       life[i] -= dt;
-      if (life[i] <= 0) { size[i] = 0; continue; }
+      if (life[i] <= 0) {
+        const last = --this.active;
+        if (i !== last) for (const [array, width] of this.fields) array.copyWithin(i * width, last * width, (last + 1) * width);
+        life[last] = 0;
+        i--;
+        continue;
+      }
       const t = 1 - life[i] / maxLife[i];
       const d = Math.max(0, 1 - this.drag[i] * dt);
       vel[i * 3] *= d; vel[i * 3 + 1] = vel[i * 3 + 1] * d - this.grav[i] * dt; vel[i * 3 + 2] *= d;
@@ -238,11 +253,19 @@ export class Particles {
       const fadeIn = Math.min(1, t * (this.flip ? 20 : 8));
       col[i * 4 + 3] = this.alpha[i] * fadeIn * (this.flip ? 1 - t ** 6 : 1 - t * t);
     }
-    for (const k of ['position', 'pcolor', 'size', 'pdata', 'vel']) this.geo.attributes[k].needsUpdate = true;
+    this.geo.setDrawRange(0, this.active);
+    this.points.visible = this.active > 0;
+    if (this.active) for (const attr of this.renderAttributes) {
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(0, this.active * attr.itemSize);
+      attr.needsUpdate = true;
+    }
   }
 
   clear() {
-    this.life.fill(0);
-    this.size.fill(0);
+    this.life.fill(0, 0, this.active);
+    this.active = this.cursor = 0;
+    this.geo.setDrawRange(0, 0);
+    this.points.visible = false;
   }
 }

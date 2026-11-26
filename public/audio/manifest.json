@@ -608,83 +608,1077 @@
     },
     "wa_scythe_draw": {
       "files": [
-        "episode6/scythe_draw.wav"
+        "episode6/ithera-scythe_draw.wav"
       ],
-      "gain": 0.8,
-      "wet": 0.4,
-      "pitch": 0.015
+      "gain": 0.86,
+      "wet": 0.22,
+      "pitch": 0
     },
     "wa_scythe_cut": {
       "files": [
-        "episode6/scythe_cut.wav"
+        "episode6/ithera-scythe_cut.wav"
       ],
-      "gain": 0.8,
-      "wet": 0.4,
-      "pitch": 0.015
+      "gain": 0.97,
+      "wet": 0.18,
+      "pitch": 0
     },
     "wa_lances_form": {
       "files": [
-        "episode6/lances_form.wav"
+        "episode6/ithera-lances_form.wav"
       ],
-      "gain": 0.8,
-      "wet": 0.4,
-      "pitch": 0.015
+      "gain": 0.94,
+      "wet": 0.23,
+      "pitch": 0
     },
     "wa_lances_launch": {
       "files": [
-        "episode6/lances_launch.wav"
+        "episode6/ithera-lances_launch.wav"
       ],
-      "gain": 0.8,
-      "wet": 0.4,
-      "pitch": 0.015
+      "gain": 0.99,
+      "wet": 0.23,
+      "pitch": 0
     },
     "wa_requiem_breath": {
       "files": [
-        "episode6/requiem_breath.wav"
+        "episode6/ithera-requiem_breath.wav"
       ],
-      "gain": 0.8,
-      "wet": 0.4,
-      "pitch": 0.015
+      "gain": 0.99,
+      "wet": 0.27,
+      "pitch": 0
     },
     "wa_requiem_bell": {
       "files": [
-        "episode6/requiem_bell.wav"
+        "episode6/ithera-requiem_bell.wav"
       ],
-      "gain": 0.8,
-      "wet": 0.4,
-      "pitch": 0.015
+      "gain": 1,
+      "wet": 0.31,
+      "pitch": 0
     },
     "wa_procession_steps": {
       "files": [
-        "episode6/procession_steps.wav"
+        "episode6/ithera-procession_steps.wav"
       ],
-      "gain": 0.8,
-      "wet": 0.4,
-      "pitch": 0.015
+      "gain": 0.88,
+      "wet": 0.23,
+      "pitch": 0
     },
     "wa_procession_march": {
       "files": [
-        "episode6/procession_march.wav"
+        "episode6/ithera-procession_march.wav"
       ],
-      "gain": 0.8,
-      "wet": 0.4,
-      "pitch": 0.015
+      "gain": 0.99,
+      "wet": 0.29,
+      "pitch": 0
     },
     "wa_whiteout_hush": {
       "files": [
-        "episode6/whiteout_hush.wav"
+        "episode6/ithera-whiteout_hush.wav"
       ],
-      "gain": 0.8,
-      "wet": 0.4,
-      "pitch": 0.015
+      "gain": 0.95,
+      "wet": 0.24,
+      "pitch": 0
     },
     "wa_whiteout_burst": {
       "files": [
-        "episode6/whiteout_burst.wav"
+        "episode6/ithera-whiteout_burst.wav"
+      ],
+      "gain": 1,
+      "wet": 0.27,
+      "pitch": 0
+    },
+    "wa_interrupt": {
+      "files": [
+        "episode6/ithera-interrupt.wav"
+      ],
+      "gain": 0.92,
+      "wet": 0.19,
+      "pitch": 0
+    },
+    "wa_oath": {
+      "files": [
+        "episode6/ithera-oath.wav"
+      ],
+      "gain": 0.86,
+      "wet": 0.29,
+      "pitch": 0
+    },
+    "wa_fall": {
+      "files": [
+        "episode6/ithera-fall.wav"
+      ],
+      "gain": 0.96,
+      "wet": 0.32,
+      "pitch": 0
+    },
+    "wa_step": {
+      "files": [
+        "episode6/ithera-boot-1.wav",
+        "episode6/ithera-boot-2.wav",
+        "episode6/ithera-boot-3.wav"
+      ],
+      "gain": 0.79,
+      "wet": 0.18,
+      "pitch": 0.04
+    },
+    "wa_mist_draw": {
+      "files": [
+        "episode6/ithera-mist_draw.wav"
+      ],
+      "gain": 0.96,
+      "wet": 0.25,
+      "pitch": 0
+    },
+    "wa_mist_wave": {
+      "files": [
+        "episode6/ithera-mist_wave.wav"
+      ],
+      "gain": 1,
+      "wet": 0.24,
+      "pitch": 0
+    },
+    "fg_knocks": {
+      "files": [
+        "episode7/foley-knocks.wav"
+      ],
+      "gain": 0.88,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_vent": {
+      "files": [
+        "episode7/foley-vent.wav"
+      ],
+      "gain": 0.88,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_miner": {
+      "files": [
+        "episode7/foley-miner.wav"
+      ],
+      "gain": 0.88,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_beast": {
+      "files": [
+        "episode7/foley-beast.wav"
+      ],
+      "gain": 0.88,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_monk": {
+      "files": [
+        "episode7/foley-monk.wav"
+      ],
+      "gain": 0.88,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_general": {
+      "files": [
+        "episode7/foley-general.wav"
+      ],
+      "gain": 0.88,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_golem": {
+      "files": [
+        "episode7/foley-golem.wav"
+      ],
+      "gain": 0.88,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_king": {
+      "files": [
+        "episode7/foley-king.wav"
+      ],
+      "gain": 0.88,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_step": {
+      "files": [
+        "episode7/foley-step.wav"
+      ],
+      "gain": 0.88,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_die": {
+      "files": [
+        "episode7/foley-die.wav"
+      ],
+      "gain": 0.88,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_counter": {
+      "files": [
+        "episode7/foley-counter.wav"
+      ],
+      "gain": 0.88,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_anvil": {
+      "files": [
+        "episode7/foley-anvil.wav"
+      ],
+      "gain": 0.88,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_hammer_tell": {
+      "files": [
+        "episode7/foley-hammer_tell.wav"
+      ],
+      "gain": 0.88,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_hammer_hit": {
+      "files": [
+        "episode7/foley-hammer_hit.wav"
+      ],
+      "gain": 0.94,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_rails_tell": {
+      "files": [
+        "episode7/foley-rails_tell.wav"
+      ],
+      "gain": 0.88,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_rails_hit": {
+      "files": [
+        "episode7/foley-rails_hit.wav"
+      ],
+      "gain": 0.94,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_molds_tell": {
+      "files": [
+        "episode7/foley-molds_tell.wav"
+      ],
+      "gain": 0.88,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_molds_hit": {
+      "files": [
+        "episode7/foley-molds_hit.wav"
+      ],
+      "gain": 0.94,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_crush_tell": {
+      "files": [
+        "episode7/foley-crush_tell.wav"
+      ],
+      "gain": 0.88,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_crush_hit": {
+      "files": [
+        "episode7/foley-crush_hit.wav"
+      ],
+      "gain": 0.94,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_flood_tell": {
+      "files": [
+        "episode7/foley-flood_tell.wav"
+      ],
+      "gain": 0.88,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_flood_hit": {
+      "files": [
+        "episode7/foley-flood_hit.wav"
+      ],
+      "gain": 0.94,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_ram_tell": {
+      "files": [
+        "episode7/foley-ram_tell.wav"
+      ],
+      "gain": 0.88,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_ram_hit": {
+      "files": [
+        "episode7/foley-ram_hit.wav"
+      ],
+      "gain": 0.94,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_sweep_tell": {
+      "files": [
+        "episode7/foley-sweep_tell.wav"
+      ],
+      "gain": 0.88,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_sweep_hit": {
+      "files": [
+        "episode7/foley-sweep_hit.wav"
+      ],
+      "gain": 0.94,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_signal": {
+      "files": [
+        "episode7/foley-signal.wav"
+      ],
+      "gain": 0.88,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_phase": {
+      "files": [
+        "episode7/foley-phase.wav"
+      ],
+      "gain": 0.93,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_hammer_slam": {
+      "files": [
+        "episode7/foley-hammer_slam.wav"
+      ],
+      "gain": 0.93,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_mold_slam": {
+      "files": [
+        "episode7/foley-mold_slam.wav"
+      ],
+      "gain": 0.93,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_miner_hit": {
+      "files": [
+        "episode7/foley-miner_hit.wav"
+      ],
+      "gain": 0.93,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_beast_hit": {
+      "files": [
+        "episode7/foley-beast_hit.wav"
+      ],
+      "gain": 0.93,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_monk_hit": {
+      "files": [
+        "episode7/foley-monk_hit.wav"
+      ],
+      "gain": 0.93,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "fg_general_hit": {
+      "files": [
+        "episode7/foley-general_hit.wav"
+      ],
+      "gain": 0.93,
+      "wet": 0.21,
+      "pitch": 0.012
+    },
+    "bv_angler_lure": {
+      "files": [
+        "boss-cues/angler_lure_room.wav"
+      ],
+      "gain": 1.1,
+      "wet": 0.075,
+      "pitch": 0
+    },
+    "bv_blackknight_guard": {
+      "files": [
+        "boss-cues/blackknight_guard_room.wav"
+      ],
+      "gain": 1.1,
+      "wet": 0.075,
+      "pitch": 0
+    },
+    "bv_forgeking_flood": {
+      "files": [
+        "boss-cues/forgeking_flood_room.wav"
+      ],
+      "gain": 1.1,
+      "wet": 0.075,
+      "pitch": 0
+    },
+    "bv_forgeking_hammer": {
+      "files": [
+        "boss-cues/forgeking_hammer_room.wav"
+      ],
+      "gain": 1.1,
+      "wet": 0.075,
+      "pitch": 0
+    },
+    "bv_frostgiant_charge": {
+      "files": [
+        "boss-cues/frostgiant_charge_room.wav"
+      ],
+      "gain": 1.1,
+      "wet": 0.075,
+      "pitch": 0
+    },
+    "bv_hookcaptain_hook": {
+      "files": [
+        "boss-cues/hookcaptain_hook_room.wav"
+      ],
+      "gain": 1.1,
+      "wet": 0.075,
+      "pitch": 0
+    },
+    "bv_ironking_verdict": {
+      "files": [
+        "boss-cues/ironking_verdict_room.wav"
+      ],
+      "gain": 1.1,
+      "wet": 0.075,
+      "pitch": 0
+    },
+    "bv_ironking_volley": {
+      "files": [
+        "boss-cues/ironking_volley_room.wav"
+      ],
+      "gain": 1.1,
+      "wet": 0.075,
+      "pitch": 0
+    },
+    "bv_lavagolem_ram": {
+      "files": [
+        "boss-cues/lavagolem_ram_room.wav"
+      ],
+      "gain": 1.1,
+      "wet": 0.075,
+      "pitch": 0
+    },
+    "bv_saltpriest_fault": {
+      "files": [
+        "boss-cues/saltpriest_fault_room.wav"
+      ],
+      "gain": 1.1,
+      "wet": 0.075,
+      "pitch": 0
+    },
+    "bv_saltqueen_prism": {
+      "files": [
+        "boss-cues/saltqueen_prism_room.wav"
+      ],
+      "gain": 1.1,
+      "wet": 0.075,
+      "pitch": 0
+    },
+    "bv_saltqueen_storm": {
+      "files": [
+        "boss-cues/saltqueen_storm_room.wav"
+      ],
+      "gain": 1.1,
+      "wet": 0.075,
+      "pitch": 0
+    },
+    "bv_winterabbess_mist": {
+      "files": [
+        "boss-cues/winterabbess_mist_room.wav"
+      ],
+      "gain": 1.1,
+      "wet": 0.075,
+      "pitch": 0
+    },
+    "bv_winterabbess_requiem": {
+      "files": [
+        "boss-cues/winterabbess_requiem_room.wav"
+      ],
+      "gain": 1.1,
+      "wet": 0.075,
+      "pitch": 0
+    },
+    "bv_winterabbess_whiteout": {
+      "files": [
+        "boss-cues/winterabbess_whiteout_room.wav"
+      ],
+      "gain": 1.1,
+      "wet": 0.075,
+      "pitch": 0
+    },
+    "bv_angler_maelstrom": {
+      "files": [
+        "boss-cues/angler_maelstrom_room.wav"
+      ],
+      "gain": 1.1,
+      "wet": 0.075,
+      "pitch": 0
+    },
+    "bv_forgeking_rails": {
+      "files": [
+        "boss-cues/forgeking_rails_room.wav"
+      ],
+      "gain": 1.1,
+      "wet": 0.075,
+      "pitch": 0
+    },
+    "bv_ironking_lunge": {
+      "files": [
+        "boss-cues/ironking_lunge_room.wav"
+      ],
+      "gain": 1.1,
+      "wet": 0.075,
+      "pitch": 0
+    },
+    "bv_saltqueen_fan": {
+      "files": [
+        "boss-cues/saltqueen_fan_room.wav"
+      ],
+      "gain": 1.1,
+      "wet": 0.075,
+      "pitch": 0
+    },
+    "bv_winterabbess_lances": {
+      "files": [
+        "boss-cues/winterabbess_lances_room.wav"
+      ],
+      "gain": 1.1,
+      "wet": 0.075,
+      "pitch": 0
+    },
+    "ms_signal": {
+      "files": [
+        "episode8/signal.wav"
       ],
       "gain": 0.8,
-      "wet": 0.4,
-      "pitch": 0.015
+      "wet": 0.12,
+      "pitch": 0.045
+    },
+    "ms_echo": {
+      "files": [
+        "episode8/echo.wav"
+      ],
+      "gain": 0.8,
+      "wet": 0.12,
+      "pitch": 0.045
+    },
+    "ms_step": {
+      "files": [
+        "episode8/step.wav"
+      ],
+      "gain": 0.8,
+      "wet": 0.12,
+      "pitch": 0.045
+    },
+    "ms_elf": {
+      "files": [
+        "episode8/elf.wav"
+      ],
+      "gain": 0.8,
+      "wet": 0.12,
+      "pitch": 0.045
+    },
+    "ms_shade": {
+      "files": [
+        "episode8/shade.wav"
+      ],
+      "gain": 0.8,
+      "wet": 0.12,
+      "pitch": 0.045
+    },
+    "ms_witch": {
+      "files": [
+        "episode8/witch.wav"
+      ],
+      "gain": 0.8,
+      "wet": 0.12,
+      "pitch": 0.045
+    },
+    "ms_warden": {
+      "files": [
+        "episode8/warden.wav"
+      ],
+      "gain": 0.8,
+      "wet": 0.12,
+      "pitch": 0.045
+    },
+    "ms_twin": {
+      "files": [
+        "episode8/twin.wav"
+      ],
+      "gain": 0.8,
+      "wet": 0.12,
+      "pitch": 0.045
+    },
+    "ms_blade": {
+      "files": [
+        "episode8/blade.wav"
+      ],
+      "gain": 0.8,
+      "wet": 0.12,
+      "pitch": 0.045
+    },
+    "ms_break": {
+      "files": [
+        "episode8/break.wav"
+      ],
+      "gain": 0.8,
+      "wet": 0.12,
+      "pitch": 0.045
+    },
+    "ms_prayer": {
+      "files": [
+        "episode8/prayer.wav"
+      ],
+      "gain": 0.8,
+      "wet": 0.12,
+      "pitch": 0.045
+    },
+    "ms_impact": {
+      "files": [
+        "episode8/impact.wav"
+      ],
+      "gain": 0.8,
+      "wet": 0.12,
+      "pitch": 0.045
+    },
+    "ms_return": {
+      "files": [
+        "episode8/return.wav"
+      ],
+      "gain": 0.8,
+      "wet": 0.12,
+      "pitch": 0.045
+    },
+    "ms_trial": {
+      "files": [
+        "episode8/trial.wav"
+      ],
+      "gain": 0.8,
+      "wet": 0.12,
+      "pitch": 0.045
+    },
+    "bv_oathroland_kneel": {
+      "files": [
+        "boss-cues/oathroland_kneel_room.wav"
+      ],
+      "gain": 1.12,
+      "wet": 0,
+      "pitch": 0.008
+    },
+    "bv_oathroland_return": {
+      "files": [
+        "boss-cues/oathroland_return_room.wav"
+      ],
+      "gain": 1.12,
+      "wet": 0,
+      "pitch": 0.008
+    },
+    "bv_moontwin_l_blade": {
+      "files": [
+        "boss-cues/moontwin_l_blade_room.wav"
+      ],
+      "gain": 1.12,
+      "wet": 0,
+      "pitch": 0.008
+    },
+    "bv_moontwin_r_binding": {
+      "files": [
+        "boss-cues/moontwin_r_binding_room.wav"
+      ],
+      "gain": 1.12,
+      "wet": 0,
+      "pitch": 0.008
+    },
+    "fa_gear": {
+      "files": [
+        "finale/fa_gear.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_9_notice": {
+      "files": [
+        "finale/fa_9_notice.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_9_release": {
+      "files": [
+        "finale/fa_9_release.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_9_break": {
+      "files": [
+        "finale/fa_9_break.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_blood": {
+      "files": [
+        "finale/fa_blood.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_10_notice": {
+      "files": [
+        "finale/fa_10_notice.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_10_release": {
+      "files": [
+        "finale/fa_10_release.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_10_break": {
+      "files": [
+        "finale/fa_10_break.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_rift": {
+      "files": [
+        "finale/fa_rift.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_11_notice": {
+      "files": [
+        "finale/fa_11_notice.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_11_release": {
+      "files": [
+        "finale/fa_11_release.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_11_break": {
+      "files": [
+        "finale/fa_11_break.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_crown": {
+      "files": [
+        "finale/fa_crown.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_12_notice": {
+      "files": [
+        "finale/fa_12_notice.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_12_release": {
+      "files": [
+        "finale/fa_12_release.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_12_break": {
+      "files": [
+        "finale/fa_12_break.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_12_sealed": {
+      "files": [
+        "finale/fa_12_sealed.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_12_released": {
+      "files": [
+        "finale/fa_12_released.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "bv_clockmaster_rewind": {
+      "files": [
+        "finale/bv_clockmaster_rewind.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "bv_clockmaster_midnight": {
+      "files": [
+        "finale/bv_clockmaster_midnight.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "bv_camilla_blood_thread": {
+      "files": [
+        "finale/bv_camilla_blood_thread.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "bv_camilla_blood_moon": {
+      "files": [
+        "finale/bv_camilla_blood_moon.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "bv_uriel_star_well": {
+      "files": [
+        "finale/bv_uriel_star_well.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "bv_uriel_skyfall": {
+      "files": [
+        "finale/bv_uriel_skyfall.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "bv_ashenking_royal_decree": {
+      "files": [
+        "finale/bv_ashenking_royal_decree.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "bv_ashenking_seventh_toll": {
+      "files": [
+        "finale/bv_ashenking_seventh_toll.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_9_rolling_gear": {
+      "files": [
+        "finale/fa_9_rolling_gear.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_9_pendulum": {
+      "files": [
+        "finale/fa_9_pendulum.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_9_clamp": {
+      "files": [
+        "finale/fa_9_clamp.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_9_rewind": {
+      "files": [
+        "finale/fa_9_rewind.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_9_midnight": {
+      "files": [
+        "finale/fa_9_midnight.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_10_red_duet": {
+      "files": [
+        "finale/fa_10_red_duet.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_10_blood_thread": {
+      "files": [
+        "finale/fa_10_blood_thread.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_10_blood_orbs": {
+      "files": [
+        "finale/fa_10_blood_orbs.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_10_blood_guard": {
+      "files": [
+        "finale/fa_10_blood_guard.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_10_blood_moon": {
+      "files": [
+        "finale/fa_10_blood_moon.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_11_feathers": {
+      "files": [
+        "finale/fa_11_feathers.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_11_star_well": {
+      "files": [
+        "finale/fa_11_star_well.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_11_rift_scar": {
+      "files": [
+        "finale/fa_11_rift_scar.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_11_rift_anchors": {
+      "files": [
+        "finale/fa_11_rift_anchors.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_11_skyfall": {
+      "files": [
+        "finale/fa_11_skyfall.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_12_royal_step": {
+      "files": [
+        "finale/fa_12_royal_step.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_12_royal_echoes": {
+      "files": [
+        "finale/fa_12_royal_echoes.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_12_royal_guard": {
+      "files": [
+        "finale/fa_12_royal_guard.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_12_royal_decree": {
+      "files": [
+        "finale/fa_12_royal_decree.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
+    },
+    "fa_12_seventh_toll": {
+      "files": [
+        "finale/fa_12_seventh_toll.wav"
+      ],
+      "gain": 0.84,
+      "wet": 0.08,
+      "pitch": 0
     }
   },
   "amb": {
@@ -719,6 +1713,58 @@
     "amb_blizzard": {
       "file": "episode6/wind.wav",
       "gain": 0.4
+    },
+    "amb_forge_mine": {
+      "file": "episode7/foley-room-mine.wav",
+      "gain": 0.52
+    },
+    "amb_forge_hall": {
+      "file": "episode7/foley-room-hall.wav",
+      "gain": 0.52
+    },
+    "amb_moon_woods": {
+      "file": "episode8/woods.wav",
+      "gain": 0.44
+    },
+    "amb_moon_city": {
+      "file": "episode8/city.wav",
+      "gain": 0.44
+    },
+    "amb_moon_hall": {
+      "file": "episode8/hall.wav",
+      "gain": 0.44
+    },
+    "amb_finale_9": {
+      "file": "finale/amb_finale_9.wav",
+      "gain": 0.43
+    },
+    "amb_finale_9_boss": {
+      "file": "finale/amb_finale_9_boss.wav",
+      "gain": 0.43
+    },
+    "amb_finale_10": {
+      "file": "finale/amb_finale_10.wav",
+      "gain": 0.43
+    },
+    "amb_finale_10_boss": {
+      "file": "finale/amb_finale_10_boss.wav",
+      "gain": 0.43
+    },
+    "amb_finale_11": {
+      "file": "finale/amb_finale_11.wav",
+      "gain": 0.43
+    },
+    "amb_finale_11_boss": {
+      "file": "finale/amb_finale_11_boss.wav",
+      "gain": 0.43
+    },
+    "amb_finale_12": {
+      "file": "finale/amb_finale_12.wav",
+      "gain": 0.43
+    },
+    "amb_finale_12_boss": {
+      "file": "finale/amb_finale_12_boss.wav",
+      "gain": 0.43
     }
   },
   "music": {

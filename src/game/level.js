@@ -1,3 +1,5 @@
+import { finaleProp,finaleScenery } from './finale-scenery.js';
+import {moonProp,moonScenery} from './moon-scenery.js';
 import {winterProp,winterScenery} from './winter-art.js';
 import {harborProp,harborScenery} from './harbor-art.js';
 import {updatePortals} from './portals.js';
@@ -50,7 +52,8 @@ export class Level {
     this.w = d.w; this.h = d.h;
     this.solidGrid = new Uint8Array(d.w * d.h);
     for (let z = 0; z < d.h; z++) for (let x = 0; x < d.w; x++) this.solidGrid[z * d.w + x] = d.g[z][x] === '#' ? 1 : 0;
-    this.circles = [];this.boxes=[];
+    this.colliderCells = new Array(d.w * d.h);
+    this.boxes = [];
     this.emitters = [];
     this.torches = [];
     this.gates = {};
@@ -69,12 +72,22 @@ export class Level {
     return false;
   }
   blocked(x,z,r=0.6) {
-    if(this.wallBlocked(x,z,r))return true;
-    for(const c of this.circles)if(Math.hypot(x-c.x,z-c.z)<c.r+r-0.001)return true;
-    for(const b of this.boxes??[]){
-      const dx=x-b.x,dz=z-b.z,lx=dx*b.cos-dz*b.sin,lz=dx*b.sin+dz*b.cos;
-      const qx=Math.max(0,Math.abs(lx)-b.hx),qz=Math.max(0,Math.abs(lz)-b.hz);
-      if(qx*qx+qz*qz<r*r-0.001||r===0&&Math.abs(lx)<b.hx&&Math.abs(lz)<b.hz)return true;
+    const minX=this.cellOf(x-r),maxX=this.cellOf(x+r),minZ=this.cellOf(z-r),maxZ=this.cellOf(z+r);
+    for(let cz=minZ;cz<=maxZ;cz++)for(let cx=minX;cx<=maxX;cx++){
+      if(this.solid(cx,cz))return true;
+      const colliders=this.colliderCells?.[cz*this.w+cx];
+      if(!colliders)continue;
+      for(const b of colliders){
+        const dx=x-b.x,dz=z-b.z;
+        if(b.r!==undefined){
+          const reach=b.r+r-.001;
+          if(reach>0&&dx*dx+dz*dz<reach*reach)return true;
+        }else{
+          const lx=dx*b.cos-dz*b.sin,lz=dx*b.sin+dz*b.cos;
+          const qx=Math.max(0,Math.abs(lx)-b.hx),qz=Math.max(0,Math.abs(lz)-b.hz);
+          if(qx*qx+qz*qz<r*r-.001||r===0&&Math.abs(lx)<b.hx&&Math.abs(lz)<b.hz)return true;
+        }
+      }
     }
     return false;
   }
@@ -109,7 +122,17 @@ export class Level {
     for(let i=1;i<=n;i++){const x=from.x+dx*i/n,z=from.z+dz*i/n;if(this.blocked(x,z,r))break;to.x=x;to.z=z;}
     return to;
   }
-  addBox(x,z,hx,hz,rot=0,prop='') {this.boxes.push({x,z,hx,hz,cos:Math.cos(rot),sin:Math.sin(rot),prop});}
+  _indexCollider(c,hx,hz) {
+    const minX=Math.max(0,this.cellOf(c.x-hx)),maxX=Math.min(this.w-1,this.cellOf(c.x+hx));
+    const minZ=Math.max(0,this.cellOf(c.z-hz)),maxZ=Math.min(this.h-1,this.cellOf(c.z+hz));
+    for(let z=minZ;z<=maxZ;z++)for(let x=minX;x<=maxX;x++)(this.colliderCells[z*this.w+x]??=[]).push(c);
+  }
+  addCircle(x,z,r) {this._indexCollider({x,z,r},r,r);}
+  addBox(x,z,hx,hz,rot=0,prop='') {
+    const cos=Math.cos(rot),sin=Math.sin(rot),box={x,z,hx,hz,cos,sin,prop};
+    this.boxes.push(box);
+    this._indexCollider(box,Math.abs(cos)*hx+Math.abs(sin)*hz,Math.abs(sin)*hx+Math.abs(cos)*hz);
+  }
   addModelCollider(name,x,z,scale,rot,prop) {
     const box=this.game.assets.bounds(name),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3()).multiplyScalar(scale);
     if(size.y*scale<0.35)return;
@@ -194,14 +217,15 @@ export class Level {
 
   _build() {
     const A = this.game.assets, MAT = this.game.materials, d = this.def, inst = new Map();
-    const add = (name, m) => {
+    const add = (name, m, chunk = '') => {
       const parts = A.parts(name);
       parts.forEach((p, i) => {
-        const key = name + ':' + i;
+        const key = name + ':' + i + chunk;
         if (!inst.has(key)) inst.set(key, { p, mats: [] });
         inst.get(key).mats.push(m.clone().multiply(p.matrix));
       });
     };
+    this.interactions=d.triggers.filter(t=>t.manual).map(t=>({kind:'mechanism',id:t.id,name:t.label,pos:this.center(t.x,t.z),trigger:t}));
     const M = (x, y, z, rot = 0, s = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, rot), new THREE.Vector3(s, s, s));
     const tallBoxes = [], lowBoxes = [], floors = {};
     const outdoor = this.spec.floor === 'dirt';
@@ -215,7 +239,7 @@ export class Level {
         continue;
       }
       const kind = { ',': 'dirt', ';': 'leaves', ':': 'altarFloor', '~':'mossy' }[ch] ?? 'stoneFloor';
-      (floors[this.spec.episode===6?(this.id==='frostpass'?'snow':'iceStone'):this.spec.episode===5?(ch===';'?'wetDock':'wetStone'):this.spec.episode===4?(kind==='dirt'?'saltSand':'saltStone'):this.id==='forest'&&kind==='leaves'?'forestFloor':kind] ??= []).push(M(cx, 0, cz, Math.floor(h * 4) * (Math.PI / 2)));
+      (floors[this.spec.surfaces?.floor??(this.spec.episode===6?(this.id==='frostpass'?'snow':'iceStone'):this.spec.episode===5?(ch===';'?'wetDock':'wetStone'):this.spec.episode===4?(kind==='dirt'?'saltSand':'saltStone'):this.id==='forest'&&kind==='leaves'?'forestFloor':kind)] ??= []).push(M(cx, 0, cz, Math.floor(h * 4) * (Math.PI / 2)));
     }
 
     // floor: one instanced quad per cell with photo-scanned PBR material (random 90° turns hide tiling)
@@ -227,19 +251,41 @@ export class Level {
       this.group.add(im);
     }
     // walls: solid blocks with masonry sides and rough rock tops
-    const wallMat = MAT.get(this.spec.episode===6?'iceWall':this.spec.episode===5?'wetStone':this.spec.episode===4?'saltWall':outdoor ? 'wall' : 'cryptWall', 1.5), topMat = MAT.get(this.spec.episode===6?'snow':this.spec.episode===5?'wetStone':this.spec.episode===4?'saltStone':'rockTop', 1.5);
     const mkBoxes = (list, hgt) => {
       if (!list.length) return;
+      const wallMat = MAT.get(this.spec.surfaces?.wall??(this.spec.episode===6?'iceWall':this.spec.episode===5?'wetStone':this.spec.episode===4?'saltWall':outdoor ? 'wall' : 'cryptWall'), 1.5), topMat = MAT.get(this.spec.surfaces?.top??(this.spec.episode===6?'snow':this.spec.episode===5?'wetStone':this.spec.episode===4?'saltStone':'rockTop'), 1.5);
       const geo = new THREE.BoxGeometry(CELL, hgt, CELL);
       const uv = geo.attributes.uv; // side faces: keep texel density equal to the 4 m width
       for (let i = 0; i < uv.count; i++) { const n = geo.attributes.normal.getY(i); if (Math.abs(n) < 0.5) uv.setY(i, uv.getY(i) * (hgt / CELL)); }
-      const im = new THREE.InstancedMesh(geo, [wallMat, wallMat, topMat, topMat, wallMat, wallMat], list.length);
+      // Keep cube-cap indices together so the four masonry faces use one draw.
+      const indices=geo.index.array, caps=indices.slice(12,24);
+      indices.copyWithin(12,24);indices.set(caps,24);
+      geo.clearGroups();geo.addGroup(0,24,0);geo.addGroup(24,12,1);
+      const im = new THREE.InstancedMesh(geo, [wallMat, topMat], list.length);
       list.forEach(([x, z], i) => im.setMatrixAt(i, M(x, hgt / 2 - 0.02, z, (hash(x, z) > 0.5 ? 1 : 0) * Math.PI)));
       im.receiveShadow = true; im.castShadow = true;
       im.computeBoundingSphere();
       this.group.add(im);
     };
-    if(this.id==='forest') {
+    const wallModel = this.spec.wallModel;
+    if(wallModel&&A.gltf.has(wallModel)){
+      const directions=[[0,-1],[1,0],[0,1],[-1,0]];
+      for(const [list,height] of [[tallBoxes,1.15],[lowBoxes,.36]])for(const [x,z] of list){
+        const tx=Math.floor(x/CELL),tz=Math.floor(z/CELL);
+        const [dx,dz]=directions.find(([a,b])=>this.isFloor(tx+a,tz+b))??directions[0];
+        const matrix=M(x,0,z,Math.atan2(dx,dz));
+        matrix.scale(new THREE.Vector3(1,height,1));
+        add(wallModel,matrix,`:${Math.floor(tx/10)}:${Math.floor(tz/10)}`);
+      }
+    } else if(this.id==='moonwood'&&A.gltf.has('moon_alder')){
+      const edge=[...tallBoxes,...lowBoxes];
+      for(const [x,z] of edge){
+        const n=hash(x,z),cx=Math.floor(x/CELL),cz=Math.floor(z/CELL);
+        if(n>.57&&[[-1,0],[1,0],[0,-1],[0,1]].some(([a,b])=>this.isFloor(cx+a,cz+b))){
+          add('moon_alder',M(x,0,z,n*Math.PI*4,.76+n*.60),`:${Math.floor(cx/12)}:${Math.floor(cz/12)}`);
+        }
+      }
+    } else if(this.id==='forest') {
       const trees=[...tallBoxes,...lowBoxes].filter(([x,z])=>hash(x,z)>0.3),trunkGeo=new THREE.CylinderGeometry(0.2,0.5,6,7),branchGeo=new THREE.CylinderGeometry(0.04,0.16,1,5);
       const trunks=new THREE.InstancedMesh(trunkGeo,MAT.get('bark'),trees.length),branches=new THREE.InstancedMesh(branchGeo,MAT.get('bark'),trees.length*6);
       trees.forEach(([x,z],i)=>{
@@ -259,8 +305,14 @@ export class Level {
     // props
     for (const p of d.props) {
       const cx = p.x * CELL + 2 + (p.ox ?? 0), cz = p.z * CELL + 2 + (p.oz ?? 0);
-      const collides=p.collision!==false&&(RADIUS[p.prop]!=null||['box_large','boulder','log','stump','column','bed_floor','@wagon','@ruin','@butchery','@roots','@sign','@war_tent','@barricade','@iron_brazier','@war_table','@iron_throne','@salt_crystal','@salt_obelisk','@salt_ruin','@salt_brazier','@salt_archive'].includes(p.prop));
+      const collides=p.collision!==false&&(p.prop.startsWith('finale_')||['moon_archive','moon_prism','moon_well','moon_lamp','moon_lamp_warm'].includes(p.prop)||RADIUS[p.prop]!=null||['sanctum_reliquary','forge_cart','forge_anvil','forge_shift','forge_ledger','box_large','boulder','log','stump','column','bed_floor','@wagon','@ruin','@butchery','@roots','@sign','@war_tent','@barricade','@iron_brazier','@war_table','@iron_throne','@salt_crystal','@salt_obelisk','@salt_ruin','@salt_brazier','@salt_archive'].includes(p.prop));
       if (p.prop[0] === '@') this._special(p, cx, cz);
+      else if(p.prop==='forge_bell'&&A.gltf.has(p.prop)){
+        const bell=A.prop(p.prop);bell.position.set(cx,0,cz);this.group.add(bell);this.bell=bell.getObjectByName('BellSwing')??bell;
+      }
+      else if(p.prop==='forge_lift'&&this.id==='ironmine'&&p.z===3&&A.gltf.has(p.prop)){
+        const cage=A.prop(p.prop);cage.position.set(cx,0,cz);this.group.add(cage);this.forgeLift=cage;
+      }
       else if (PROP_MAP[p.prop]) {
         for (const e of [].concat(PROP_MAP[p.prop])) {
           const rot = (p.rot ?? 0) + (e.rot ?? 0), s = (e.s ?? 1.45) * (p.s ?? 1);
@@ -270,10 +322,44 @@ export class Level {
           if (e.flame) this.emitters.push({ kind: 'candle', x: cx + off.x, y: (p.oy ?? 0) + e.flame, z: cz + off.z, acc: 0 });
         }
       } else if (A.gltf.has(p.prop)) {add(p.prop, M(cx, p.oy ?? 0, cz, p.rot ?? 0, p.s ?? 1));if(collides)this.addModelCollider(p.prop,cx,cz,p.s??1,p.rot??0,p.prop);}
+      if(p.interaction){
+        const target=this.interactions.find(t=>t.id===p.interaction);
+        if(target){
+          target.pos.set(cx,0,cz);
+          target.propBound=true;
+        }
+      }
+      if(p.prop.startsWith('moon_'))moonProp(this,p,cx,cz);
+      if(p.prop.startsWith('finale_'))finaleProp(this,p,cx,cz);
+      if(p.prop==='forge_lift'&&A.gltf.has(p.prop)){
+        for(const x of [-1,1])for(const z of [-1,1])this.addBox(cx+x*1.12,cz+z*1.01,.13,.13,0,p.prop);
+      }
+      if(p.prop==='forge_valve'&&A.gltf.has(p.prop))this.addBox(cx,cz,.44,.31,0,p.prop);
+      if(p.prop==='forge_cistern'&&A.gltf.has(p.prop))this.addBox(cx,cz,1.33,.81,p.rot??0,p.prop);
+      if(p.prop==='forge_support'&&A.gltf.has(p.prop)){
+        for(const side of [-1,1])this.addBox(cx+side*1.48,cz,.25,.32,0,p.prop);
+        const color=new THREE.Color(0xffae61);
+        this.torches.push({x:cx,y:3.2,z:cz+.42,color,power:75,seed:hash(p.x,p.z)*60});
+      }
+      if(p.prop==='forge_furnace'&&A.gltf.has(p.prop)){
+        const color=new THREE.Color(0xff5b22);
+        this.emitters.push({kind:'torch',x:cx,y:2.1,z:cz+2.9,color,acc:0},
+          {kind:'forgeAir',x:cx,y:2.55,z:cz+3.4,hot:true,acc:0});
+        this.torches.push({x:cx,y:3.4,z:cz+7.2,color,power:172,seed:2.5});
+      }
+      if(p.prop==='forge_grate'&&this.spec.episode===7&&hash(p.x,p.z)>.73){
+        this.emitters.push({kind:'forgeAir',x:cx,y:.18,z:cz,hot:this.id==='smelter',acc:hash(cx,cz)});
+      }
+      if(p.prop==='sanctum_apse'&&A.gltf.has(p.prop)){
+        this.addBox(cx,cz,9.7,1.14,0,p.prop);
+      }
+      if(p.prop==='sanctum_gate'&&p.z===44&&A.gltf.has(p.prop)){
+        for(const side of [-1,1])this.addBox(cx+side*3.76,cz,.86,.78,0,p.prop);
+      }
       if(collides&&(p.prop[0]==='@'||PROP_MAP[p.prop]?.m?.[0]==='@')){
         const half=({'@house':[2.5,2.5],'@church':[2.5,2.5],'@mill':[2.5,2.5],'@wagon':[2.1,1.4],'@ruin':[2.8,.7],'@butchery':[1.5,.9],'@war_tent':[3,2],'@barricade':[2.5,1.2],'@war_table':[1.8,1.1],'@salt_ruin':[3,.9],'@salt_archive':[1.5,1.2],'@iron_throne':[2.5,1.5]})[p.prop];
         if(half)this.addBox(cx,cz,half[0]*(p.s??1),half[1]*(p.s??1),p.rot??0,p.prop);
-        else this.circles.push({x:cx,z:cz,r:(RADIUS[p.prop]??({'@salt_crystal':1.1,'@salt_obelisk':1.1,'@salt_brazier':.8,'@roots':.6,'@sign':.2,column:.6})[p.prop]??1)*(p.s??1),prop:p.prop});
+        else this.addCircle(cx,cz,(RADIUS[p.prop]??({'@salt_crystal':1.1,'@salt_obelisk':1.1,'@salt_brazier':.8,'@roots':.6,'@sign':.2,column:.6})[p.prop]??1)*(p.s??1));
       }
     }
 
@@ -281,6 +367,7 @@ export class Level {
     for (const t of d.torches) {
       const cx = t.x * CELL + 2, cz = t.z * CELL + 2;
       const n = t.side === 'N';
+      if(this.spec.episode===7)continue;
       if (!this._tall(n ? t.x : t.x - 1, n ? t.z - 1 : t.z)) { console.warn('torch without wall', t); continue; }
       const tx = n ? cx : cx - 1.5, tz = n ? cz - 1.5 : cz;
       add('torch_mounted', M(tx, 2.2, tz, n ? 0 : Math.PI / 2));
@@ -306,28 +393,41 @@ export class Level {
       const along = this.solid(gt.x - 1, gt.z) && this.solid(gt.x + 1, gt.z);
       if(!['plague_fog','roots'].includes(gt.id))m.scale.setScalar(CELL / 2.96);
       m.position.set(gt.x * CELL + 2, 0, gt.z * CELL + 2);
-      m.rotation.y = along ? 0 : Math.PI / 2;
+      m.rotation.y = gt.rot??(along ? 0 : Math.PI / 2);
       this.group.add(m);
       this.solidGrid[gt.z * this.w + gt.x] = 1;
       this.gates[gt.id] = { ...gt, mesh: m, open: false };
     }
-    episodeScenery(this);saltScenery(this);harborScenery(this);winterScenery(this);
+    moonScenery(this);
+    finaleScenery(this);episodeScenery(this);saltScenery(this);harborScenery(this);winterScenery(this);
   }
 
-  openGate(id) {
+  openGate(id, {instant=false} = {}) {
     const g = this.gates[id];
     if (!g || g.open) return;
     g.open = true;
+    if(instant){
+      g.mesh.position.y=-4.3;g.mesh.visible=false;this.solidGrid[g.z*this.w+g.x]=0;return;
+    }
     this.game.audio.play('gate', g.mesh.position);
     this.game.gfx.addShake(0.25);
     let t = 0;
     this.anim.push((dt) => {
+      if(!g.open)return false;
       t += dt;
       g.mesh.position.y = -4.3 * Math.min(1, t / 1.6) ** 2;
       if (t > 0.9) this.solidGrid[g.z * this.w + g.x] = 0;
       if(t>=1.6)g.mesh.visible=false;
       return t < 1.6;
     });
+  }
+
+  closeGate(id) {
+    const g=this.gates[id];
+    if(!g?.open)return;
+    g.open=false;g.mesh.position.y=0;g.mesh.visible=true;
+    this.solidGrid[g.z*this.w+g.x]=1;
+    this.game.audio.play('gate',g.mesh.position);
   }
 
   _special(p, cx, cz) {

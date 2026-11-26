@@ -1,14 +1,15 @@
+import { wakeFinale } from './finale-data.js';
 import {recoveryFactor} from './combat.js';
 import * as THREE from 'three';
 import {Minimap} from './minimap.js';
 import {TRANSITIONS} from './portals.js';
 import { CLASSES, CLASS_ORDER, RES_COLORS } from './classes.js';
 import { CLASS_SKILLS } from './skills.js';
-import { SLOTS, SLOT_NAMES, RARITY, BASES, AFFIXES, itemIcon, potionIcon, affixText, canEquip, shopStock } from './items.js';
-import { BAG_SIZE } from './player.js';
+import { SLOTS, SLOT_NAMES, RARITY, BASES, potionIcon, affixText, canEquip, shopStock } from './items.js';
 import { MATERIALS, HOTBAR_ORDER, canUpgradeSlot, requiredLevel, enhancedStats, enhanceCost, salePrice } from './progression.js';
 import { PROFILES } from './models.js';
 import { CHAPTERS, MODES } from './runs.js';
+import { bindTouchAction } from './touch.js';
 
 const $ = (s) => document.querySelector(s);
 const h = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -26,13 +27,18 @@ export class UI {
       fade: $('#fade'), story: $('#story'), dmg: $('#dmg'), hurt: $('#hurt'), death: $('#death'), pause: $('#pause'), hint: $('#hint'),
       bag: $('#bagpanel'), shop: $('#shoppanel'), tip: $('#tooltip'), labels: $('#labels'), select: $('#select'), mporb: $('.orb.mp'),
     };
-    this.minimap=new Minimap(game,this.el.hud);
+    this.guideEnabled=false;
+    this.minimap=new Minimap(game,this.el.hud,this.el.quest.querySelector('.quest-waypoint'));
+    $('#guide-toggle').onclick=()=>this.setGuidance(!this.guideEnabled);
+    this.el.prompt.onclick=()=>game.queueInteraction(this.promptTarget);
+    this.questActions=h('div','quest-actions');this.questActions.hidden=true;this.el.quest.appendChild(this.questActions);
     this.el.lootTray=h('section','loot-tray','<header><div><small>FIELD SPOILS</small><b>附近战利品 <span></span></b></div><button type="button" aria-expanded="false">展开全部</button></header><div class="loot-grid"></div><p>点击装备，走近拾取</p>');
     this.el.portalCaption=h('div','portal-caption');this.el.portalCaption.hidden=true;this.el.labels.appendChild(this.el.portalCaption);
     this.el.lootTray.hidden=true;this.el.labels.appendChild(this.el.lootTray);this.el.lootGrid=this.el.lootTray.querySelector('.loot-grid');
     this.gearOffers=[];this.el.gearOffer=h('aside','gear-offer');this.el.gearOffer.hidden=true;this.el.gearOffer.setAttribute('aria-label','新装备推荐');this.el.gearOffer.setAttribute('aria-live','polite');document.body.appendChild(this.el.gearOffer);
     this.el.lootTray.querySelector('button').onclick=()=>{this.lootExpanded=!this.lootExpanded;this._lootAt=0;};
     this.el.bossDetails=h('div','boss-details','<span class="boss-phase"></span><span class="boss-intent"></span><div class="poise-track"><i></i></div>');this.el.target.appendChild(this.el.bossDetails);
+    this.el.bossLine=h('span','boss-line');this.el.bossLine.hidden=true;this.el.bossDetails.appendChild(this.el.bossLine);
     this.el.ailment=h('div','player-ailment');this.el.hud.appendChild(this.el.ailment);
     this.el.growth=h('section','panel hidden'); this.el.growth.id='growthpanel';
     this.el.growth.setAttribute('aria-label','技能与工坊');
@@ -88,7 +94,7 @@ export class UI {
       wrap.dataset.slot=i;
       const d=h('div','skill'+(pl.unlocked(s)?'':' locked'));
       d.dataset.skill=s.id;d.dataset.slot=i;
-      if(this.game.touchMode){d.setAttribute('role','button');d.setAttribute('aria-label','施放 '+s.name);d.tabIndex=0;d.onclick=()=>this.game.touch.cast(i);}
+      if(this.game.touchMode){d.setAttribute('role','button');d.setAttribute('aria-label','施放 '+s.name);d.tabIndex=0;bindTouchAction(d,()=>this.game.touch.cast(i));}
       d.innerHTML=`<div class="ico">${s.icon}</div><div class="cd"></div><div class="cdn"></div><div class="key">${s.key}</div>`;
       wrap.appendChild(d);
       let learn=null,pips=null;
@@ -105,7 +111,7 @@ export class UI {
     for (const [k, key] of [['hp', '1'], ['mp', '2']]) {
       const d = h('div', 'skill potion' + (k === 'hp' ? ' gap' : ''), `<div class="ico">${potionIcon(k)}</div><div class="key">${key}</div><div class="cnt"></div><div class="cdn"></div>`);
       d.dataset.potion = k;
-      if(this.game.touchMode){d.setAttribute('role','button');d.setAttribute('aria-label',k==='hp'?'使用生命药水':'使用资源药水');d.onclick=()=>this.game.player.usePotion(k);}
+      if(this.game.touchMode){d.setAttribute('role','button');d.setAttribute('aria-label',k==='hp'?'使用生命药水':'使用资源药水');bindTouchAction(d,()=>this.game.touch.usePotion(k));}
       box.appendChild(d);
       this.skillEls[k] = { root: d, cnt: d.querySelector('.cnt'),cdn:d.querySelector('.cdn') };
     }
@@ -164,10 +170,18 @@ export class UI {
     let mode='story',chapter=1;
     const art=[`<circle cx="48" cy="49" r="28"/><path d="M29 59q19-34 38 0M36 29v-8m24 8v-8M48 13v52m-8 7h16"/>`,`<path d="m15 29 22-11 23 11 21-11v54L60 83 37 72 15 83zm22-11v54m23-43v54M25 52l9-7m13 10 8 4m12-14 8-5"/>`,`<path d="m19 35 15 13 14-27 14 27 15-13-7 35H26zM29 80h38M48 46v18M40 55h16"/>`];
     const render=()=>{
-      const m=MODES.find(m=>m.id===mode);
-      root.innerHTML=`<header><div class="mode-wordmark">烬语者<small>EMBERSPEAKER</small></div><p>七时之钟 <i>／</i> 选择你的征途</p></header><main><div class="mode-choices">${MODES.map((m,i)=>`<button class="mode-card ${mode===m.id?'on':''}" data-mode="${m.id}" aria-pressed="${mode===m.id}"><svg viewBox="0 0 96 96" aria-hidden="true">${art[i]}</svg><small>${m.en}</small><h2>${m.name}</h2><p>${m.desc}</p><span>${mode===m.id?'已选择':'选择模式'} →</span></button>`).join('')}</div><section class="chapter-picker" aria-label="选择章节">${mode==='story'?'<div class="story-mode-note"><b>六集战役 · 一段连续旅程</b><span>选择英雄后继续原有存档，或从第一集重新出发。</span></div>':CHAPTERS.map(c=>`<button data-chapter="${c.id}" class="chapter-choice ${chapter===c.id?'on':''}" style="--chapter:${c.color}" aria-pressed="${chapter===c.id}"><small>CHAPTER 0${c.id} · Lv.${mode==='boss'?c.bossLevel:c.level}</small><b>${mode==='boss'?c.bossName:c.title}</b><span>${mode==='boss'?c.title:c.feature}</span></button>`).join('')}</section></main><footer><p>${mode==='story'?'故事成长自动保存':mode==='chapter'?'独立挑战 · 对应等级装备 · 不影响故事存档':'独立挑战 · 直接进入 Boss 场地 · 不影响故事存档'}</p><button class="mode-enter">选择英雄 <span>→</span></button></footer>`;
+      root.innerHTML=`<header><div class="mode-wordmark">烬语者<small>EMBERSPEAKER</small></div><p>七时之钟 <i>／</i> 选择你的征途</p></header><main><div class="mode-choices">${MODES.map((m,i)=>`<button class="mode-card ${mode===m.id?'on':''}" data-mode="${m.id}" aria-pressed="${mode===m.id}"><svg viewBox="0 0 96 96" aria-hidden="true">${art[i]}</svg><small>${m.en}</small><h2>${m.name}</h2><p>${m.desc}</p><span>${mode===m.id?'已选择':'选择模式'} →</span></button>`).join('')}</div><section class="chapter-picker" aria-label="选择章节" style="--chapter-columns:${Math.min(CHAPTERS.length,8)}">${mode==='story'?'<div class="story-mode-note"><b>已开放 '+CHAPTERS.length+' 集战役</b><span>选择英雄后继续原有存档，或从第一集重新出发。</span></div>':CHAPTERS.map(c=>`<button data-chapter="${c.id}" class="chapter-choice ${chapter===c.id?'on':''}" style="--chapter:${c.color}" aria-pressed="${chapter===c.id}"><small>CHAPTER ${String(c.id).padStart(2,'0')} · Lv.${mode==='boss'?c.bossLevel:c.level}</small><b>${mode==='boss'?c.bossName:c.title}</b><span>${mode==='boss'?c.title:c.feature}</span></button>`).join('')}</section></main><footer><p>${mode==='story'?'故事成长自动保存':mode==='chapter'?'独立挑战 · 对应等级装备 · 不影响故事存档':'独立挑战 · 直接进入 Boss 场地 · 不影响故事存档'}</p><button class="mode-enter">选择英雄 <span>→</span></button></footer>`;
       for(const b of root.querySelectorAll('[data-mode]'))b.onclick=()=>{mode=b.dataset.mode;this.game.audio.play('ui');render();};
-      for(const b of root.querySelectorAll('[data-chapter]'))b.onclick=()=>{chapter=Number(b.dataset.chapter);this.game.audio.play('ui');render();};
+      const chapterButtons=root.querySelectorAll('[data-chapter]');
+      for(const button of chapterButtons)button.onclick=()=>{
+        chapter=Number(button.dataset.chapter);
+        for(const option of chapterButtons){
+          const selected=option===button;
+          option.classList.toggle('on',selected);
+          option.setAttribute('aria-pressed',String(selected));
+        }
+        this.game.audio.play('ui');
+      };
       root.querySelector('.mode-enter').onclick=()=>{root.classList.add('hidden');cb({mode,chapter});};
     };render();
   }
@@ -176,7 +190,7 @@ export class UI {
     const g=this.game,root=h('section','boss-prep');root.id='boss-prep';
     root.innerHTML=`<small>KEEPER TRIAL</small><h3>准备迎战</h3><p>可先强化 Q / W / E / R，技能栏实时显示剩余点数。</p><div><button class="allocate">技能与加点</button><button class="ready">准备完成 · 迎战 Boss</button></div>`;
     document.body.appendChild(root);root.querySelector('.allocate').onclick=()=>this.openGrowth('skills');
-    root.querySelector('.ready').onclick=()=>{this.closePanels();root.remove();g.bossReady=true;g.story.onTrigger(({boss:'boss_intro',stag:'stag_intro',ironking:'king_intro',saltqueen:'queen_intro',angler:'angler_intro',winterabbess:'abbess_intro'})[CHAPTERS[g.run.chapter-1].boss]);};
+    root.querySelector('.ready').onclick=()=>{this.closePanels();root.remove();g.bossReady=true;g.story.onTrigger(({boss:'boss_intro',stag:'stag_intro',ironking:'king_intro',saltqueen:'queen_intro',angler:'angler_intro',winterabbess:'abbess_intro',forgeking:'forgeking_intro',oathroland:'oathroland_intro'})[CHAPTERS[g.run.chapter-1].boss]??wakeFinale(CHAPTERS[g.run.chapter-1].boss));};
   }
 
   runResult(run,seconds,deaths) {
@@ -192,6 +206,7 @@ export class UI {
     sel.classList.remove('hidden');
     this.selecting = true;
     this._buildShowcase();
+    g.refreshActivity();
     if(g.touchMode){sel.innerHTML='<header class="select-header"><div class="logo">烬语者<small>EMBERSPEAKER</small></div><span>选择你的烬语者</span><b>故事战役 · 七时之钟</b></header><div class="cards" role="listbox" aria-label="选择英雄"></div><section class="detail"></section><div class="select-stage-caption">灰烬仍在低语<small>五种命运 · 一段旅程</small></div>';this.show_.cam.position.set(0,1.9,6.5);this.show_.cam.lookAt(0,1.5,0);}
     const mode=MODES.find(m=>m.id===selection.mode);
     const back=h('button','mode-back','‹ 返回模式');back.onclick=()=>{this.selecting=false;this._disposeShowcase();sel.classList.add('hidden');g.title();};sel.querySelector('.mode-back')?.remove();sel.appendChild(back);
@@ -437,7 +452,13 @@ export class UI {
     this.el.bag.classList.remove('hidden');
     if(!S.querySelector('.workshop-button')){const b=h('button','workshop-button','强化装备 / 分解装备');b.onclick=()=>this.openGrowth('forge');S.querySelector('h3').after(b);}
     S.querySelector('.workshop-button').hidden=mode!=='smith';
-    S.querySelector('h3').textContent = mode === 'smith' ? '布拉姆的铁匠铺' : mode==='quartermaster'?'艾达的军需站':mode==='wintermerchant'?'奥文的寒脊补给':mode==='harbormerchant'?'莫娅的船坞补给':mode==='saltmerchant'?'萨米尔的盐路补给':mode==='hunter'?'哈罗德的补给':'艾琳的药剂摊';
+    if(!S.querySelector('.bram-respec')){
+      const b=h('button','workshop-button bram-respec','向布拉姆洗点');
+      b.onclick=()=>this.openGrowth('skills',true);
+      S.querySelector('.workshop-button').after(b);
+    }
+    S.querySelector('.bram-respec').hidden=mode!=='smith'||!g.story.flags.ep8?.done;
+    S.querySelector('h3').textContent = mode === 'smith' ? '布拉姆的铁匠铺' : mode==='quartermaster'?'艾达的军需站':mode==='minemerchant'?'玛拉的矿道补给':mode==='wintermerchant'?'奥文的寒脊补给':mode==='harbormerchant'?'莫娅的船坞补给':mode==='saltmerchant'?'萨米尔的盐路补给':mode==='hunter'?'哈罗德的补给':'艾琳的药剂摊';
     if (mode === 'smith' && (!this._stock || this._stockLvl !== pl.level || this._stockCls !== pl.cls)) { this._stock = shopStock(pl.cls, pl.level); this._stockLvl = pl.level; this._stockCls = pl.cls; }
     this.refreshShop();
     this.refreshBag();
@@ -448,7 +469,7 @@ export class UI {
     const g = this.game, pl = g.player, S = this.el.shop, grid = S.querySelector('.grid');
     grid.innerHTML = '';
     grid.classList.toggle('supply-grid',this.shopMode!=='smith');
-    if (this.shopMode === 'apothecary'||['hunter','quartermaster','saltmerchant','harbormerchant','wintermerchant'].includes(this.shopMode)) {
+    if (this.shopMode === 'apothecary'||['hunter','quartermaster','saltmerchant','harbormerchant','wintermerchant','minemerchant'].includes(this.shopMode)) {
       const supply=(icon,name,description,price,buy)=>{
         const row=h('button','ware',`<span class="ico" aria-hidden="true">${icon}</span><span class="nm">${name}</span><span class="ds">${description}</span><span class="pr">${price} 金币</span>`);
         row.type='button';row.onclick=buy;grid.appendChild(row);
@@ -458,7 +479,7 @@ export class UI {
       supply(potionIcon('hp'),'药剂礼包',`生命药水 ×4，${pl.C.res.name}药水 ×2`,110,()=>{
         if(pl.gold<110)return this._poor();pl.gold-=110;pl.potions.hp+=4;pl.potions.mp+=2;g.audio.play('coin');this.toast('购买：药剂礼包');g.save();this.refreshShop();this.refreshBag();
       });
-      if(['hunter','quartermaster','saltmerchant','harbormerchant','wintermerchant'].includes(this.shopMode))for(const id of ['iron','soul']){
+      if(['hunter','quartermaster','saltmerchant','harbormerchant','wintermerchant','minemerchant'].includes(this.shopMode))for(const id of ['iron','soul']){
         const m=MATERIALS[id],price=m.price*2;
         const icon=id==='iron'?'<svg viewBox="0 0 40 40"><path d="m6 17 19-8 9 7-19 9z" fill="#b3b7b5" stroke="#d5c091"/><path d="M6 17v9l9 6v-7m0 7 19-9v-7" fill="#606c72" stroke="#b8aa85"/><path d="m12 16 12-5m-4 13 10-5" stroke="#e1e4df"/></svg>':'<svg viewBox="0 0 40 40"><path d="m20 4 11 13-4 15-10 4-9-15z" fill="#7464af" stroke="#c7b7ec"/><path d="m20 4-3 18 14-5m-14 5 10 10m-10-10v14l-9-15z" fill="#aa9ae0" stroke="#d7cef5"/></svg>';
         supply(icon,m.name,'强化装备材料 ×1',price,()=>{if(pl.gold<price)return this._poor();pl.gold-=price;pl.addMaterial(id);g.audio.play('coin');g.save();this.refreshShop();this.refreshBag();});
@@ -526,7 +547,7 @@ export class UI {
         const row=h('article','growth-skill',`<div class="growth-heading"><span class="growth-icon">${s.icon}</span><b>${s.key} · ${s.name}</b><span>${rank} / 5 阶</span></div><ol>${s.rankDescriptions.map((text,i)=>`<li class="${rank>i?'learned':''}">${i+1} 阶 · ${text}<small> 等级 ${requiredLevel(s,i+1)}</small></li>`).join('')}</ol>`);
         row.appendChild(button(rank===5?'已满阶':p.level<req?`需要等级 ${req}`:rank?'强化 · 1 技能点':'学习 · 1 技能点',()=>p.learnSkill(s.id),rank>=5||!p.skillPoints||p.level<req));list.appendChild(row);
       }
-      if(this.respecAllowed && g.level.id==='camp')P.appendChild(button(`向罗兰洗点 · ${50+p.level*10} 金币`,()=>{if(p.resetSkills())this.toast('已退还所有已分配技能点');else this._poor();}));
+      if(this.respecAllowed && g.level.id==='camp')P.appendChild(button(`向${g.story.flags.ep8?.done?'布拉姆':'罗兰'}洗点 · ${50+p.level*10} 金币`,()=>{if(p.resetSkills())this.toast('已退还所有已分配技能点');else this._poor();}));
     } else {
       P.querySelector('.growth-summary').textContent+=` · 铁屑 ${p.materials.iron??0} · 魂晶 ${p.materials.soul??0} · 星辉 ${p.materials.star??0}`;
       const all=[...Object.values(p.equip).filter(Boolean).map(it=>({it,equipped:true})),...p.bag.map((it,i)=>({it,i})).filter(x=>x.it)];
@@ -604,9 +625,27 @@ export class UI {
   }
 
   // ================================================================== quest / toasts / story
-  setQuest(title, desc) {
+  setGuidance(enabled) {
+    this.guideEnabled=enabled;
+    const button=$('#guide-toggle');
+    button.setAttribute('aria-pressed',String(enabled));
+    button.textContent=enabled?'指引 · 开':'指引 · 关';
+    $('#quest-guide').hidden=!enabled;
+    this.minimap.update(0,enabled,true);
+  }
+
+  setQuest(title, desc, actions=[]) {
     this.el.quest.querySelector('.title').textContent = title;
     this.el.quest.querySelector('.desc').innerHTML = desc;
+    this.questActions.hidden=!actions.length;
+    this.questActions.replaceChildren(...actions.map(action=>{
+      const button=h('button','',action.label);button.type='button';
+      button.onclick=()=>{
+        const g=this.game;
+        if(g.player?.alive&&!g.cinematic&&!g.paused&&!g.loadingLevel&&!this.panelOpen)g.story.onTrigger(action.id);
+      };
+      return button;
+    }));
     this.game.audio.play('quest');
     this.game.save?.();
   }
@@ -618,9 +657,12 @@ export class UI {
     setTimeout(() => d.remove(), 3300);
   }
 
-  prompt(text) {
-    if (text) { this.el.prompt.textContent = text; this.el.prompt.classList.remove('hidden'); }
-    else this.el.prompt.classList.add('hidden');
+  prompt(text, target=null) {
+    const button=this.el.prompt;
+    this.promptTarget=text?target:null;
+    button.disabled=!this.promptTarget;
+    if(text&&button.textContent!==text)button.textContent=text;
+    button.classList.toggle('hidden',!text);
   }
 
   banner(big, small = '') {
@@ -694,7 +736,17 @@ export class UI {
 
   setTarget(e) { this.target = e; this.targetT = 4; }
 
-  update(dt) {
+  prepareLevelHud() {
+    this.target = null;
+    this.el.target.classList.add('hidden');
+    document.body.classList.remove('boss-fight');
+    for (const n of this.numbers) n.el.remove();
+    this.numbers.length = 0;
+    this.el.portalCaption.hidden = this.el.lootTray.hidden = this.el.gearOffer.hidden = true;
+    this.minimap.update(0,this.guideEnabled);
+  }
+
+  updateHud(dt) {
     const g = this.game, pl = g.player, el = this.el;
     // a tooltip whose element vanished (item picked up, panel rebuilt) must not linger
     if (this._tipAnchor && (!this._tipAnchor.isConnected || this._tipAnchor.offsetParent === null) && !el.tip.classList.contains('hidden')) this.hideTip();
@@ -704,7 +756,8 @@ export class UI {
     const shTxt = pl.shield > 0 ? Math.round(pl.shield) : 0;
     if (this._hpTxt !== hpTxt + shTxt) { this._hpTxt = hpTxt + shTxt; el.hpt.innerHTML = `<span>${hpTxt}</span>${shTxt ? `<small>护盾 ${shTxt}</small>` : ''}`; }
     el.shield.style.opacity = pl.shield > 0 ? Math.min(1, 0.35 + pl.shield / pl.maxHp) : 0;
-    el.mpt.innerHTML = `<span>${Math.floor(pl.mp)} / ${pl.maxMp}</span>`;
+    const mpTxt = Math.floor(pl.mp) + ' / ' + pl.maxMp;
+    if (this._mpTxt !== mpTxt) { this._mpTxt = mpTxt; el.mpt.innerHTML = `<span>${mpTxt}</span>`; }
     el.xp.style.width = pl.xpProgress() * 100 + '%';
     el.lvl.textContent = '等级 ' + pl.level;
     el.plvl.textContent = pl.level;
@@ -730,15 +783,30 @@ export class UI {
     this.el.ailment.textContent=ailments.length?`${ailments.join(' · ')} · 治疗 −${Math.round((1-recoveryFactor(pl))*100)}%`:'';this.el.ailment.hidden=!ailments.length;
     if (t) {
       this.el.bossDetails.hidden=!(t.T.boss||t.type==='butcher');
-      this.el.bossDetails.querySelector('.boss-phase').textContent=['stag','ironking','saltqueen','angler','winterabbess'].includes(t.type)?`第 ${t.phase??1} 阶段 · ${Math.ceil(t.hp/t.maxHp*100)}%`:t.type==='frostgiant'?'精英 · 霜足震地':t.type==='hookcaptain'?'精英 · 沉钩锁链':t.type==='saltpriest'?'精英 · 封尸仪式':t.type==='blackknight'?'精英 · 黑铁盾势':t.type==='butcher'?'精英 · 缝合躯体':'守钟者';
-      this.el.bossDetails.querySelector('.boss-intent').textContent=t.intent??(t.type==='boss'?'亡灵 · 弱圣光 / 抗暗影':t.type==='butcher'?'厚皮 · 物理与毒素抗性':'');
-      const poise=this.el.bossDetails.querySelector('.poise-track');poise.hidden=!['stag','blackknight','ironking','saltpriest','saltqueen','winterabbess'].includes(t.type);poise.querySelector('i').style.width=((t.stag?.poise??t.iron?.poise??t.salt?.poise??t.winter?.poise??0)*100)+'%';
+      this.el.bossDetails.querySelector('.boss-phase').textContent=['stag','ironking','saltqueen','angler','winterabbess','forgeking','oathroland'].includes(t.type)||t.T.boss&&t.T.episode>=9?`第 ${t.phase??1} 阶段 · ${Math.ceil(t.hp/t.maxHp*100)}%`:t.tag==='moon_twins'?'精英 · 银月束线':t.type==='lavagolem'?'精英 · 铁轨冲撞':t.type==='frostgiant'?'精英 · 霜足震地':t.type==='hookcaptain'?'精英 · 沉钩锁链':t.type==='saltpriest'?'精英 · 封尸仪式':t.type==='blackknight'?'精英 · 黑铁盾势':t.type==='butcher'?'精英 · 缝合躯体':'守钟者';
+      const lockedTwins=t.tag==='moon_twins'&&t.asleep?g.story.twinsLockHint():'';
+      const bossIntent=lockedTwins||(t.intent??(t.type==='boss'?'亡灵 · 弱圣光 / 抗暗影':t.type==='butcher'?'厚皮 · 物理与毒素抗性':''));
+      this.el.bossDetails.querySelector('.boss-intent').textContent=t.finale?.guards?.some(guard=>guard.alive)?'近卫护王 · '+bossIntent:bossIntent;
+      const speaker=t.tag==='moon_twins'?g.enemies.find(e=>e.tag==='moon_twins'&&e.alive&&e.battleLine?.until>g.time):t;
+      const line=speaker?.battleLine,spoken=line?.text&&line.until>g.time?`「${line.text}」`:'';
+      if(this.el.bossLine.textContent!==spoken)this.el.bossLine.textContent=spoken;
+      this.el.bossLine.hidden=!spoken;
+      const poise=this.el.bossDetails.querySelector('.poise-track');poise.hidden=!t.finale?.cast?.interruptible&&!(t.type==='oathroland'&&t.moon?.cast?.kind==='oath')&&!['stag','blackknight','ironking','saltpriest','saltqueen','winterabbess'].includes(t.type);poise.querySelector('i').style.width=((t.poise??t.moon?.cast?.poise??t.stag?.poise??t.iron?.poise??t.salt?.poise??t.winter?.poise??0)*100)+'%';
       el.target.classList.remove('hidden');
       el.target.classList.toggle('boss', !!t.T.boss||t.type==='butcher');
       el.target.classList.toggle('elite',t.type==='butcher');
       el.target.querySelector('.name').textContent = t.name;
       el.target.querySelector('i').style.width = Math.max(0, (t.hp / t.maxHp) * 100) + '%';
     } else el.target.classList.add('hidden');
+  }
+
+  update(dt) {
+    const g = this.game, pl = g.player;
+    this.hudElapsed = (this.hudElapsed ?? 0) + dt;
+    if (this.hudElapsed >= .075) {
+      this.updateHud(this.hudElapsed);
+      this.hudElapsed = 0;
+    }
     for (let i = this.numbers.length - 1; i >= 0; i--) {
       const n = this.numbers[i];
       n.t += dt;
@@ -749,7 +817,7 @@ export class UI {
       n.el.style.opacity = k > 0.6 ? 1 - (k - 0.6) / 0.4 : 1;
     }
     this.updateGearOffer(dt);
-    this.minimap.update(dt);
+    this.minimap.update(dt,this.guideEnabled);
     const portal=[...g.level.portals?.values()??[]].filter(p=>p.root.position.distanceTo(pl.pos)<11).sort((a,b)=>a.root.position.distanceToSquared(pl.pos)-b.root.position.distanceToSquared(pl.pos))[0];
     const caption=this.el.portalCaption;caption.hidden=!portal||g.cinematic||this.panelOpen;
     if(portal&&!caption.hidden){const s=g.gfx.project(_p.copy(portal.root.position).setY(5.3),_o);caption.hidden=!s.visible;caption.textContent=TRANSITIONS[portal.trigger.id]+(portal.active?' · 穿门前往':' · 尚未开启');caption.style.transform=`translate(${s.x}px,${s.y}px) translate(-50%,-100%)`;}

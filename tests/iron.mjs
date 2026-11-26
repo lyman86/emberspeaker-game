@@ -40,7 +40,7 @@ function fixture(type='ironking',phase=1,index=0){
 {const f=fixture('ironking',1,1);f.step(.8);assert.equal(f.hits.length,0);f.player.pos.set(0,0,-5);f.step(.6);assert.equal(f.hits.length,0);f.clear();}
 {const f=fixture('ironking',1,1);f.step(1.2);assert.equal(f.hits.length,1);f.step(.3);assert.equal(f.hits.length,1);f.clear();}
 {const f=fixture('ironking',1,2);f.g.level.displacement=()=>V(0,8);f.player.pos.set(0,0,20);f.step(2);assert(f.e.pos.z<=8);assert.equal(f.hits.length,0);f.clear();}
-{const f=fixture('ironking',3);f.player.pos.set(0,0,20);f.step(.1);assert.equal(f.e.iron.cast.kind,'verdict');f.player.pos.set(4,0,20);f.step(2);assert.equal(f.hits.length,0,'fire-line gap must be safe');f.clear();}
+{const f=fixture('ironking',3);f.player.pos.set(0,0,20);f.step(.1);assert.equal(f.e.iron.cast.kind,'verdict');f.step(f.e.iron.cast.lockAt+.025);f.player.pos.set(4,0,20);f.step(2);assert.equal(f.hits.length,0,'fire-line gap must be safe');f.clear();}
 {const f=fixture('ironking',3);f.player.pos.set(0,0,20);f.step(2);assert.equal(f.hits.length,1,'fire-line hits once per cast');f.clear();}
 for(const broken of [false,true]){const f=fixture('ironking',1,3);f.g.story.third.ballista=broken;f.step(1.6);assert.equal(f.shots.length,broken?3:5);f.clear();}
 {const f=fixture();f.e.hp=f.e.maxHp*.5;f.step(.1);assert.equal(f.e.phase,2);assert.equal(f.g.enemies.filter(e=>e.type==='warbanner').length,1);assert(hasStandard(f.e));assert.equal(ironDamage(f.e,100,{pal:'dark'},f.g),80);f.g.enemies[1].alive=false;assert.equal(ironDamage(f.e,100,{pal:'dark'},f.g),100);f.e.hp=f.e.maxHp*.25;f.step(2);assert(f.g.enemies.filter(e=>e.alive&&e.type==='warbanner').length<=2);f.clear();}

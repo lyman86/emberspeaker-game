@@ -125,6 +125,7 @@ export class Fx {
 
   /** Screen-space shockwave: an expanding ring that bends the image. */
   shockwave(pos, { r0 = 0.5, r1 = 8, dur = 0.5, strength = 0.035, y = 0.6 } = {}) {
+    if (this.game.gfx.low) return;
     const mat = distortMaterial({ map: this.tex.ring_soft, kind: 'ring', strength });
     const m = new THREE.Mesh(this.planeGeo, mat);
     m.position.set(pos.x, y, pos.z);
@@ -135,6 +136,7 @@ export class Fx {
 
   /** Heat haze wobble over fire (vertical billboard in the distortion buffer). */
   heat(pos, { r = 2, dur = 1.2, strength = 0.012, y = 1.2 } = {}) {
+    if (this.game.gfx.low) return;
     const mat = distortMaterial({ kind: 'heat', strength });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2.6), mat);
     m.position.set(pos.x, y + r * 0.6, pos.z); m.scale.setScalar(r);

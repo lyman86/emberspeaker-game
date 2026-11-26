@@ -30,12 +30,12 @@ const noop=()=>{},V=(x=0,z=0)=>new T.Vector3(x,0,z);
  g.run={mode:'boss'};await c.onKill({type:'winterabbess'});assert.equal(finish,2);
 }
 for(const [type,id,map]of [['winterabbess','abbess_intro','monastery'],['frostgiant','giant_intro','frostpass']]){
- let end,talks=0;const e={type,alive:true,asleep:true},g={run:{mode:'boss'},bossReady:false,enemies:[e],level:{id:map},ui:{say:()=>{talks++;return new Promise(r=>end=r);},banner:noop},audio:{setMood:noop}};const c=new WinterCampaign(g);
+ let end,talks=0;const e={type,alive:true,asleep:true},g={run:{mode:'boss'},bossReady:false,enemies:[e],level:{id:map},ui:{say:()=>{talks++;return new Promise(r=>end=r);},banner:noop},audio:{setMood:noop,play:noop}};const c=new WinterCampaign(g);
  if(type==='winterabbess'){await c.onTrigger(id);assert.equal(talks,0);}g.bossReady=true;const pending=c.onTrigger(id);await c.onTrigger(id);assert.equal(talks,1);assert(e.asleep);end();await pending;assert(!e.asleep);
  let wake;assert.equal(Enemy.prototype.takeDamage.call({type,T:ENEMY_TYPES[type],asleep:true,alive:true,game:{story:{onTrigger:id=>wake=id}}},999),false);assert.equal(wake,id);
 }
 function fixture(phase=1,index=0,type='winterabbess'){
- const hits=[],p={pos:V(0,10),alive:true,invuln:0,hp:1000,maxHp:1000,radius:.6,buffs:{},has:()=>false,hurt(d,from,attack){hits.push({d,attack});this.hp-=d;}};
+ const hits=[],p={pos:V(0,8),alive:true,invuln:0,hp:1000,maxHp:1000,radius:.6,buffs:{},has:()=>false,hurt(d,from,attack){hits.push({d,attack});this.hp-=d;}};
  const g={low:true,time:0,cinematic:false,player:p,allies:[],enemies:[],story:{sixth:{}},audio:{play:noop},ui:{toast:noop},gfx:{scene:new T.Scene(),distortScene:new T.Scene(),addShake:noop,flash:noop},level:{nearestFree:(x,z)=>({x,z}),clear:()=>true,displacement:(_,to)=>to.clone()},spawnEnemy(type,x,z,o){const a={type,tag:o.tag,alive:true,pos:V(x,z)};g.enemies.push(a);}};g.fx=new Fx(g);g.fx.tex.magic2=new T.Texture();
  const e={game:g,type,T:ENEMY_TYPES[type],pos:V(),home:V(),alive:true,hp:ENEMY_TYPES[type].hp*(phase===3?.2:phase===2?.5:1),maxHp:ENEMY_TYPES[type].hp,level:20,radius:1.2,winter:{phase,index,rest:0,exposed:0},play:noop,playTimed:noop,face:noop,locomote:noop,_walk:noop};g.enemies=[e];
  return {g,e,p,hits,step(seconds){for(let t=0;t<seconds-1e-6;t+=.025){g.time+=.025;winterUpdate(e,.025,p.pos.distanceTo(e.pos));g.fx.update(.025);}},clear(){g.fx.clear();assert.equal(g.gfx.scene.children.length,0);}};
@@ -44,6 +44,29 @@ function fixture(phase=1,index=0,type='winterabbess'){
 for(const [phase,index,kind] of [[1,0,'cleave'],[1,1,'lances'],[1,2,'requiem'],[2,0,'procession'],[2,2,'whiteout']]){
  const f=fixture(phase,index);f.step(.025);const c=f.e.winter.cast;assert.equal(c.kind,kind);f.step(c.windup-.05);assert.equal(f.hits.length,0);
  if(kind==='requiem')f.p.pos.copy(c.origin);else if(kind==='whiteout')f.p.pos.copy(c.refuges[0]);else f.p.pos.copy(c.origin).add(V(32,0));f.step(c.active+.1);assert.equal(f.hits.length,0,kind+' safe area');f.clear();
+}
+for(const placement of ['lane','side','wall','past the end']){
+ const f=fixture(2,3);
+ if(placement==='past the end')f.g.level.displacement=()=>V(0,8);
+ f.step(.025);
+ const c=f.e.winter.cast;
+ assert.equal(c.kind,'mist');
+ assert(f.g.gfx.scene.getObjectByName('Abbess mist wave'));
+ f.step(c.lockAt+.025);
+ f.p.pos.set(placement==='side'?4:0,0,14);
+ if(placement==='wall')f.g.level.clear=()=>false;
+ f.step(c.windup-c.t+.25);
+ assert.equal(f.hits.length,0,'mist cannot hit before its leading edge arrives');
+ f.step(c.active);
+ assert.equal(f.hits.length,placement==='lane'?1:0,placement+' mist outcome');
+ if(placement==='lane'){
+  assert.equal(f.hits[0].attack.kind,'projectile');
+  assert.equal(f.hits[0].attack.scale,1.18);
+  assert(!f.p.chillStacks);
+ }
+ f.step(.6);
+ assert(!f.g.gfx.scene.getObjectByName('Abbess mist wave'),'mist clears after one pass');
+ f.clear();
 }
 {const f=fixture(1,1);f.step(.025);f.p.pos.set(0,0,12);f.step(2.1);assert.equal(f.hits.length,1,'overlapping lanes cannot multiply hits');assert.equal(f.hits[0].attack.scale,1.12);f.clear();}
 {const f=fixture(1,2);f.step(.025);assert.equal(winterDamage(f.e,100,{pal:'fire'},f.g),Math.round(100*1.15*.9));winterDamage(f.e,f.e.maxHp*.02,{pal:'fire',quiet:true},f.g);assert(f.e.winter.cast,'DoT cannot auto-break');winterPoise(f.e,.6);assert(f.e.winter.cast);winterPoise(f.e,.5);assert.equal(f.e.winter.cast,null);assert.equal(f.e.winter.exposed,3.5);f.clear();}
@@ -75,8 +98,8 @@ function winterMinute(phase,dodge,high){
  f.g.player=p;f.g.ui.number=noop;f.g.ui.hurtFlash=noop;f.g.particles={emit:noop};f.g.save=noop;f.g.onPlayerDeath=noop;let cast,target,react=0,nextHeal=0,damage=0;const hurt=p.hurt.bind(p);p.hurt=(d,from,attack)=>{const hp=p.hp;hurt(d,from,attack);damage+=hp-p.hp;};
  f.e._walk=(x,z,dt,speed)=>{const d=V(x-f.e.pos.x,z-f.e.pos.z),len=d.length();if(len)f.e.pos.addScaledVector(d,Math.min(len,speed*dt)/len);};
  for(f.g.time=0;f.g.time<60&&p.alive;f.g.time+=.025){const dt=.025;p.invuln=Math.max(0,p.invuln-dt);p.potionCd=Math.max(0,(p.potionCd??0)-dt);p.hp=Math.min(p.maxHp,p.hp+p.stats.regen*.35*dt*recoveryFactor(p));if(f.g.time>=nextHeal){nextHeal=f.g.time+.4;p.onHit(false);}if(p.hp<p.maxHp*.52&&p.potions.hp)p.usePotion('hp');
-  const c=f.e.winter.cast;if(c&&c!==cast){cast=c;react=f.g.time+.25;const side=V(c.dir.z,-c.dir.x);if(c.kind==='cleave')target=c.origin.clone().addScaledVector(side,8);if(c.kind==='lances')target=c.origin.clone().addScaledVector(c.dir,13).addScaledVector(side,3.5);if(c.kind==='requiem')target=c.origin.clone();if(c.kind==='procession'){const a=Math.atan2(c.dir.x,c.dir.z)+Math.PI/6;target=c.origin.clone().add(V(Math.sin(a)*12,Math.cos(a)*12));}if(c.kind==='whiteout')target=[...c.refuges].sort((a,b)=>a.distanceTo(p.pos)-b.distanceTo(p.pos))[0].clone();}
-  if(dodge&&target&&cast&&f.g.time>=react){const d=target.clone().sub(p.pos),len=d.length();if(len)p.pos.addScaledVector(d,Math.min(len,6.6*dt)/len);}
+  const c=f.e.winter.cast;if(c&&!c.lock&&c!==cast){cast=c;react=f.g.time+.16;const side=V(c.dir.z,-c.dir.x);if(c.kind==='cleave')target=c.origin.clone().addScaledVector(side,8);if(c.kind==='lances')target=c.origin.clone().addScaledVector(c.dir,13).addScaledVector(side,3.5);if(c.kind==='requiem')target=c.origin.clone();if(c.kind==='procession'){const a=Math.atan2(c.dir.x,c.dir.z)+Math.PI/6;target=c.origin.clone().add(V(Math.sin(a)*12,Math.cos(a)*12));}if(c.kind==='mist')target=p.pos.clone().addScaledVector(side,c.width);if(c.kind==='whiteout')target=[...c.refuges].sort((a,b)=>a.distanceTo(p.pos)-b.distanceTo(p.pos))[0].clone();}
+  if(dodge&&target&&c===cast&&f.g.time>=react){const d=target.clone().sub(p.pos),len=d.length();if(len)p.pos.addScaledVector(d,Math.min(len,6.6*dt)/len);}
   winterUpdate(f.e,dt,p.pos.distanceTo(f.e.pos));f.g.fx.update(dt);
  }
  const result={phase,high,dodge,seconds:+f.g.time.toFixed(2),potions:6-p.potions.hp,hp:Math.round(p.hp/p.maxHp*100),damage:Math.round(damage)};f.clear();return result;
@@ -93,9 +116,67 @@ for(const [type,file] of [['frostthrall','warrior'],['snowraider','bram'],['icem
 console.log('Frost humanoid costumes: shipped bind-pose bounds, phase/cast transforms, draw budgets and borrowed texture lifetime passed.');
 // Mandatory fire/page interactions are reachable before their lock opens, including physical prop footprints.
 for(const [id,targets,gate]of [['frostpass',['fire_outpost','fire_ravine','fire_watch'],'winter_ascent'],['monastery',['testament_west','testament_east'],'winter_choir']]){
- const mat=new T.MeshStandardMaterial(),g={low:true,player:{pos:V()},assets:{gltf:{values:()=>[]},parts:()=>[],prop:()=>new T.Group(),bounds:()=>new T.Box3(V(-.1),V(.1))},materials:{cache:{mat},tex:{rock_surface:{nor:null}},get:()=>mat},audio:{play:noop},gfx:{addShake:noop},smoke:{emit:noop}},lv=new Level(g,LEVELS[id]());g.level=lv;const start=lv.center(lv.def.start.x,lv.def.start.z);
+ const mat=new T.MeshStandardMaterial(),g={low:true,player:{pos:V()},assets:{gltf:{values:()=>[],has:()=>false},parts:()=>[],prop:()=>new T.Group(),bounds:()=>new T.Box3(V(-.1),V(.1))},materials:{cache:{mat},tex:{rock_surface:{nor:null}},get:()=>mat},audio:{play:noop},gfx:{addShake:noop},smoke:{emit:noop}},lv=new Level(g,LEVELS[id]());g.level=lv;const start=lv.center(lv.def.start.x,lv.def.start.z);
  for(const name of targets){const t=lv.def.triggers.find(t=>t.id===name),at=lv.center(t.x,t.z),path=lv.findPath(start.x,start.z,at.x,at.z);assert(path.length,name+' approach path');assert(path.at(-1)&&Math.hypot(path.at(-1).x-at.x,path.at(-1).z-at.z)<t.r,name+' inside interaction radius');}
  const locked=lv.gates[gate];assert(lv.solid(locked.x,locked.z));lv.openGate(gate);for(let i=0;i<70;i++)lv.update(.025);assert(!lv.solid(locked.x,locked.z));lv.dispose();
 }
 
 for(const [phase,index,kind] of [[1,0,'cleave'],[1,1,'lances'],[1,2,'requiem'],[2,0,'procession'],[2,2,'whiteout']]){const f=fixture(phase,index),sounds=[];f.g.audio.play=name=>sounds.push(name);f.step(.025);const cue=BOSS_SOUNDS[f.e.type][kind],c=f.e.winter.cast;assert(sounds.includes(cue[0]),kind+' warning');assert(!sounds.includes(cue[1]));f.step(c.windup-.05);assert(!sounds.includes(cue[1]),kind+' no early release');f.step(.1);assert.equal(sounds.filter(n=>n===cue[1]).length,1,kind+' release once');f.step(.05);assert.equal(sounds.filter(n=>n===cue[1]).length,1);f.clear();}
+
+// Exercise the actual Blender library, including cast cancellation and shared-resource ownership.
+{
+ const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
+ const {Assets}=await import('../src/core/assets.js');
+ const {levelResources}=await import('../src/game/resources.js');
+ const loader=new GLTFLoader().register(parser=>{
+  const get=parser.getDependency.bind(parser);
+  parser.getDependency=(type,index)=>type==='texture'?Promise.resolve(new T.Texture()):get(type,index);
+  return {name:'TEST_TEXTURE'};
+ });
+ const assets=new Assets();
+ for(const key of ['sanctum_rites','sanctum_apse','sanctum_gate','sanctum_mosaic','sanctum_reliquary']){
+  const bytes=readFileSync('public/assets/props/'+key+'.glb');
+  const glb=await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
+  assets.gltf.set(key,glb);
+  assert(levelResources(LEVELS.monastery(),'mage').models.includes(key));
+  assert(!levelResources(LEVELS.frostpass(),'mage').models.includes(key));
+ }
+ const gateBytes=readFileSync('public/assets/ph/large_iron_gate.glb');
+ assets.gltf.set('ph:large_iron_gate',await loader.parseAsync(
+  gateBytes.buffer.slice(gateBytes.byteOffset,gateBytes.byteOffset+gateBytes.byteLength),''));
+ const library=assets.gltf.get('sanctum_rites').scene;
+ let borrowedDisposals=0;
+ library.traverse(o=>{o.geometry?.addEventListener('dispose',()=>borrowedDisposals++);});
+ for(const [phase,index,kind,object] of [[1,0,'cleave','Cleave'],[1,1,'lances','Lance'],[1,2,'requiem','Requiem'],[2,0,'procession','Procession'],[2,2,'whiteout','Whiteout']]){
+  const f=fixture(phase,index);f.g.assets=assets;
+  const animations=[];f.e.playTimed=name=>animations.push(name);
+  f.step(.025);
+  const cast=f.e.winter.cast;
+  assert.equal(cast.kind,kind);
+  assert.equal(animations[0],'sanctum'+kind[0].toUpperCase()+kind.slice(1));
+  assert(f.g.gfx.scene.getObjectByName(object),kind+' includes Blender effect');
+  f.step(cast.windup+.20);
+  assert(cast.fired,kind+' releases');
+  f.g.gfx.scene.updateMatrixWorld(true);
+  f.g.gfx.scene.traverse(o=>assert(o.matrixWorld.elements.every(Number.isFinite)));
+  f.clear();
+  assert.equal(borrowedDisposals,0,'clearing a cast must leave library meshes cached');
+ }
+ const mat=new T.MeshStandardMaterial();
+ const g={low:true,player:{pos:V()},assets,materials:{cache:{mat},tex:{rock_surface:{nor:null}},get:()=>mat},audio:{play:noop},gfx:{addShake:noop},smoke:{emit:noop}};
+ const level=new Level(g,LEVELS.monastery());g.level=level;
+ const start=level.center(level.def.start.x,level.def.start.z);
+ const gate=level.gates.winter_choir;
+ assert(level.solid(gate.x,gate.z),'entry gate still locks the choir');
+ assert(!level.blocked(78,178,.65),'arrival arch remains walkable through its centre');
+ assert(level.blocked(78+3.76,178,.65),'visible arch pier blocks actors');
+ level.openGate('winter_choir');for(let i=0;i<70;i++)level.update(.025);
+ for(const id of ['testament_west','testament_east','winter_testament']){
+  const target=level.def.triggers.find(t=>t.id===id),center=level.center(target.x,target.z);
+  const path=level.findPath(start.x,start.z,center.x,center.z),last=path.at(-1);
+  assert(last&&Math.hypot(last.x-center.x,last.z-center.z)<target.r,id+' remains reachable');
+ }
+ level.dispose();
+ assert.equal(borrowedDisposals,0);
+}
+console.log('Blender sanctum: live cast release, shared assets, entry collision and all three testament approaches passed.');

@@ -130,7 +130,7 @@ export function saltScenery(lv) {
 
 /** Pose-space attachments follow the original Mixamo bones, including during death. */
 export function dressSaltEnemy(e) {
-  if(e.type==='saltqueen'){const art=dressSaltQueen(e);e.saltArtUpdate=art.update;e.saltArtDispose=art.dispose;return;}
+  if(e.type==='saltqueen'){e.saltArtDispose=dressSaltQueen(e);return;}
   const file = ({ saltdead: 'warrior', sandweaver: 'mage', saltfiend: 'elite', tombguard: 'warrior', saltpriest: 'boss', saltseal: 'mage' })[e.type];
   if (!file) return;
   const root = new T.Group(), b = builder(root), c = palette(b);

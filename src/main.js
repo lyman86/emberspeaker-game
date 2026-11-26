@@ -2,6 +2,7 @@ import {equipmentDamage,equipmentOnHit} from './game/equipment-effects.js';
 import * as THREE from 'three';
 import { Assets } from './core/assets.js';
 import { Gfx } from './core/gfx.js';
+import { FrameBudget, sweptHit } from './core/frame-budget.js';
 import { Particles } from './core/particles.js';
 import { GameAudio } from './core/audio.js';
 import { Materials } from './core/materials.js';
@@ -23,12 +24,16 @@ import { TouchControls } from './game/touch.js';
 import {saltDamage} from './game/salt.js';
 import {ironDamage} from './game/iron.js';
 import { bossDamage } from './game/stag.js';
-import { WinterCampaign as Campaign } from './game/winter-campaign.js';
+import { FinaleCampaign as Campaign } from './game/finale-campaign.js';
+import { FINALE_CHAPTERS,wakeFinale } from './game/finale-data.js';
+import { finaleDamage,clearFinaleCast } from './game/finale-combat.js';
+import { moonDamage,clearMoonCast } from './game/moon.js';
+import { forgeDamage,clearForgeCast,updateForgeFloor } from './game/forge.js';
 import {winterDamage,updateWinterWeather} from './game/winter.js';
 import {harborDamage} from './game/harbor.js';
 import { MENU_RESOURCES, SHARED_MATERIALS, levelResources } from './game/resources.js';
 import { CHAPTERS, challengeSetup, prepareChallengePlayer, runSaveKey } from './game/runs.js';
-import { rollDrop, makeItem, RARITY, BASES } from './game/items.js';
+import { rollDrop, makeItem, RARITY, BASES, basesFor } from './game/items.js';
 import { visualKind } from './game/gear.js';
 
 const $ = (s) => document.querySelector(s);
@@ -74,16 +79,18 @@ class Game {
     let q = params.get('q');
     try { q ??= localStorage.getItem('emberspeaker.quality'); } catch {}
     this.touchMode=touchMode;
-    this.quality = ['high', 'mid', 'low'].includes(q) ? q : touchMode?'low':'high';
-    this.low = this.quality === 'low';
+    this.quality = ['high', 'mid', 'low'].includes(q) ? q : 'auto';
+    const preset = this.quality === 'auto' ? (touchMode ? 'low' : 'mid') : this.quality;
+    this.low = preset === 'low';
     this.assets = new Assets();
-    this.gfx = new Gfx(this.canvas, this.quality);
+    this.gfx = new Gfx(this.canvas, preset);
     this.materials = new Materials(this.gfx.renderer);
-    this.materials.pom = !this.low;
+    this.materials.pom = preset === 'high';
     this.gear = new Gear(this.gfx.renderer, this.materials);
     this.decals = new Decals(this);
     paintSkillIcons(Object.values(CLASS_SKILLS).flat());
     this.audio = new GameAudio();
+    this.audio.spatial = preset === 'high';
     this.fx = new Fx(this);
     this.ui = new UI(this);
     this.input = new Input(this);
@@ -93,7 +100,11 @@ class Game {
     this.cinematic = false; this.paused = false; this.started = false;
     this.inside = new Set();
     this.hover = null;
-    this.clock = new THREE.Clock();
+    this.frameId = null;
+    this.frameBudget = new FrameBudget(this.low || touchMode ? 30 : 60, this.quality === 'auto');
+    this.onFrame = now => this.loop(now);
+    document.addEventListener('visibilitychange', () => this.refreshActivity());
+    window.addEventListener('resize', () => this.refreshActivity());
   }
 
   async boot() {
@@ -109,20 +120,20 @@ class Game {
     this.blasts = new Particles(this.gfx.scene, this.low ? 80 : 200, true, this.fx.tex.flip_explosion, { flip: true });
     this.puffs = new Particles(this.gfx.scene, this.low ? 300 : 700, false, this.fx.tex.flip_smoke, { flip: true, lit: true });
     this.dusts = new Particles(this.gfx.scene, this.low ? 200 : 500, false, this.fx.tex.flip_dust, { flip: true, lit: true });
+    this.particlePools = [this.particles, this.smoke, this.flames, this.blazes, this.blasts, this.puffs, this.dusts];
     $('#loading .status').textContent = '余烬已燃。';
-    $('#loading').classList.remove('hidden');
     const btn = $('#start');
     btn.classList.remove('hidden');
     const go = () => {
       btn.removeEventListener('click', go);
       this.audio.init();
+      this.refreshActivity();
       $('#loading').classList.add('hidden');
       if (params.has('cls')) this.begin(['warrior','ranger','mage','paladin','necro'].includes(params.get('cls'))?params.get('cls'):'mage', params.has('new'), {mode:['chapter','boss'].includes(params.get('mode'))?params.get('mode'):'story',chapter:Math.max(1,Math.min(CHAPTERS.length,Math.floor(Number(params.get('chapter'))||1)))});
       else this.title();
     };
     btn.addEventListener('click', go);
     if (params.has('autostart')) go();
-    this.loop();
   }
 
   title() {
@@ -137,12 +148,12 @@ class Game {
       try{await work(p=>{bar.style.width=Math.round(p*100)+'%';status.textContent=`正在加载所需资源 · ${Math.round(p*100)}%`;});break;}
       catch(err){console.error(err);status.textContent='资源加载中断，请检查网络后重试。';button.textContent='重试加载';button.classList.remove('hidden');await new Promise(resolve=>button.addEventListener('click',resolve,{once:true}));button.classList.add('hidden');}
     }
-    bar.style.width='100%';loading.classList.add('hidden');button.textContent='开始游戏';
+    bar.style.width='100%';button.textContent='开始游戏';
   }
 
   finishRun() {
     if(this.run.mode==='story'||this.runFinished)return;
-    this.runFinished=true;this.paused=true;this.ui.closePanels();
+    this.runFinished=true;this.setPaused(true);this.ui.closePanels();
     document.querySelector('#boss-prep')?.remove();this.ui.runResult(this.run,this.runElapsed??0,this.runDeaths??0);
   }
 
@@ -213,6 +224,7 @@ class Game {
     }
     this.ui.show();
     this.started = true;
+    this.refreshActivity();
     if(import.meta.env.DEV && params.get('qa')==='ultimate') {
       const replay=document.createElement('button');replay.id='qa-ultimate';replay.textContent='预览大招 · 慢放';
       replay.style.cssText='position:fixed;left:20px;top:150px;z-index:80;font-size:14px;letter-spacing:0;padding:8px 16px';
@@ -237,6 +249,7 @@ class Game {
       if(setup.chapter===1&&setup.mode==='chapter'){this.markNpc('roland',true);this.ui.setQuest('午夜钟声','与守夜人队长 <b>罗兰</b>交谈，开始本集冒险。');}
       $('#quit').textContent='结束挑战并返回标题';
       if(setup.mode==='boss')this.ui.prepareBoss();
+      else if(setup.chapter>=9)await this.story.finaleOpening(startLevel);
     } else if(save?.story.stage==='intro'&&this.level.id==='camp'){
       this.story.onStart();
     } else if (save || import.meta.env.DEV && params.has('qa')) {
@@ -271,23 +284,25 @@ class Game {
   }
 
   // ------------------------------------------------------------------ levels
-  async loadLevel(id, { silent = false } = {}) {
-    if(this.loadingLevel)return;this.loadingLevel=true;
+  async loadLevel(id, { silent = false, point } = {}) {
+    if(this.loadingLevel)return;this.loadingLevel=true;this.refreshActivity();
     const spec = LEVELS[id]();
-    if(this.run?.mode==='boss'){const c=CHAPTERS[this.run.chapter-1];spec.def.spawns=spec.def.spawns.filter(s=>s.type===c.boss);spec.def.npcs=[];spec.def.chests=[];spec.def.triggers=spec.def.triggers.filter(t=>['boss_intro','stag_intro','king_intro','queen_intro','angler_intro','abbess_intro'].includes(t.id));spec.def.start={x:c.point[0],z:c.point[1]};}
+    if(this.run?.mode==='boss'){const c=CHAPTERS[this.run.chapter-1];spec.def.spawns=spec.def.spawns.filter(s=>s.type===c.boss);spec.def.npcs=[];spec.def.chests=[];spec.def.triggers=spec.def.triggers.filter(t=>t.id===wakeFinale(c.boss)||['boss_intro','stag_intro','king_intro','queen_intro','angler_intro','abbess_intro','forgeking_intro','forge_valve_w','forge_valve_e','oathroland_intro'].includes(t.id));spec.def.start={x:c.point[0],z:c.point[1]};
+     if(c.id===7){spec.def.props=spec.def.props.filter(p=>p.z<=14);spec.def.torches=spec.def.torches.filter(p=>p.z<=14);}
+    }
     const f=this.story.second,peaceful=id==='camp'&&['epilogue','done'].includes(this.story.stage);
     spec.def.spawns=peaceful?[]:spec.def.spawns.filter(s=>!(s.tag==='boss'&&this.story.flags.bossDead||s.tag==='elite'&&this.story.flags.key||s.tag?.startsWith('totem_')&&f.totems.includes(s.tag)||s.tag==='butcher'&&f.butcher||s.tag==='stag'&&f.bossDead||this.story.skipSpawn(s)));
     const needed=levelResources(spec,this.player.cls);
     const wasCinematic=this.cinematic;this.cinematic=true;
-    await this.loadResources(spec.name,async progress=>{let a=0,b=0,c=0;const update=()=>progress(a*.65+b*.25+c*.1);await Promise.all([this.assets.load(needed.models,p=>{a=p;update();}),this.materials.load(needed.materials,p=>{b=p;update();}),this.audio.prepare(spec.audio,spec.episode??(['forest','swamp'].includes(id)?2:1)).then(()=>{c=1;update();})]);});
-    if (!silent) { this.cinematic = true; await this.ui.fade(true); }
+    const fadeToBlack = silent ? null : this.ui.fade(true);
+    await this.loadResources(spec.name,async progress=>{let a=0,b=0,c=0;const update=()=>progress(a*.65+b*.25+c*.1);await Promise.all([this.assets.load(needed.models,p=>{a=p;update();}),this.materials.load(needed.materials,p=>{b=p;update();}),this.audio.prepare(spec.audio,spec.episode??(['forest','swamp'].includes(id)?2:1),spec.def.spawns).then(()=>{c=1;update();})]);});
     for (const e of this.enemies) e.dispose();
     for (const a of this.allies) a.dispose();
     for (const n of this.npcs) n.actor?.dispose();
     for (const p of this.projectiles) p.mesh.removeFromParent();
     for (const l of this.loot) { l.mesh.removeFromParent(); l.label?.remove(); }
     this.enemies = []; this.allies = []; this.npcs = []; this.projectiles = []; this.loot = []; this.chests = []; this.timers = [];
-    this.fx.clear(); for (const ps of [this.particles, this.smoke, this.flames, this.blazes, this.blasts, this.puffs, this.dusts]) ps.clear();
+    this.fx.clear(); for (const ps of this.particlePools) ps.clear();
     this.level?.dispose();
     this.assets.retain(needed.models);this.materials.retain([...needed.materials,...SHARED_MATERIALS]);
     this.inside.clear();
@@ -297,26 +312,36 @@ class Game {
     this.gfx.scene.add(lv.group);
     this.decals.clear(); this.decals.scatter(lv);
     this.gfx.setMood(spec.mood);
-    this.gfx.torches = lv.torches;
+    this.gfx.scene.environment = spec.episode >= 7 ? this.gear.env : null;
+    this.gfx.scene.environmentIntensity = spec.id === 'ironmine' ? .34 : .46;
+    this.gfx.setTorches(lv.torches);
     const d = spec.def;
     for(const spawn of d.spawns)this.spawnEnemy(spawn.type,spawn.x*CELL+2,spawn.z*CELL+2,spawn);
     for (const n of d.npcs) this._makeNpc(n);
     for (const c of d.chests) this._makeChest(c);
-    const st = lv.center(d.start.x, d.start.z);
+    const entry=point??(this.run?.mode==='boss'?null:this.story.spawnPoint?.(id));
+    const st=entry?lv.center(...entry):lv.center(d.start.x,d.start.z);
     const start=lv.nearestFree(st.x,st.z,this.player.radius)??st;
     this.player.pos.set(start.x, 0, start.z);
     this.player.stop();
     this.player.facing = Math.PI;
-    this.checkpoint = st.clone();
-    this.gfx.snap(st);
+    this.checkpoint = this.player.pos.clone();
+    this.gfx.snap(this.player.pos);
     this.audio.setMood(spec.audio);
     this.story.onLevel(id);
+    this.ui.prepareLevelHud();
+
+    if (fadeToBlack) await fadeToBlack;
+    // The frame loop is paused during loading. Replace the old canvas before uncovering it.
+    this.gfx.update(0, this.player.pos);
+    this.gfx.render();
+    $('#loading').classList.add('hidden');
     if (!silent) {
       await this.ui.fade(false);
       this.cinematic = false;
       this.ui.banner(spec.name, spec.sub);
     }
-    this.cinematic=wasCinematic;this.loadingLevel=false;
+    this.cinematic=wasCinematic;this.loadingLevel=false;this.input.swallow();this.refreshActivity();
     if(!silent){this.fx.glyph(this.player.pos,{tex:'magic1',color:[1.5,1.1,.5],r:3.5,dur:1.1,spin:.45});this.fx.pillar(this.player.pos,'holy',14,3);this.audio.play('e_blink',this.player.pos,.4);}
     this.save();
   }
@@ -356,7 +381,7 @@ class Game {
       this.level.group.add(g);
       this.level.emitters.push({ kind: 'glint', x: p.x, y: 1.9, z: p.z, acc: 0 });
     }
-    this.level.circles.push({ x: p.x, z: p.z, r: 0.9 });
+    if(n.collision!==false)this.level.addCircle(p.x, p.z, 0.9);
     const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.28), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.6, 0.5) }));
     m.position.set(p.x, 3.6, p.z); m.scale.y = 1.6; m.visible = false;
     this.level.group.add(m);
@@ -528,7 +553,8 @@ class Game {
   hurtEnemy(e, dmg, opts = {}) {
     const multiplier=((e.markedUntil??0)>this.time?1.2:1)*((this.player.has('plagueband')||this.player.has('sunseal')) && (e.slow>0||e.frozen>0)?1.2:1);
     const v = typeof dmg === 'number' ? Math.round(dmg) : dmg.v, crit = typeof dmg === 'number' ? false : dmg.crit;
-    const final=equipmentDamage(this,e,winterDamage(e,harborDamage(e,saltDamage(e,ironDamage(e,bossDamage(e,Math.round(v*multiplier)*(this.player.buffs.siegebreaker?1.15:1),opts,this),opts,this),opts,this),opts,this),opts,this));
+    const damage=moonDamage(e,forgeDamage(e,winterDamage(e,harborDamage(e,saltDamage(e,ironDamage(e,bossDamage(e,Math.round(v*multiplier)*(this.player.buffs.siegebreaker?1.15:1),opts,this),opts,this),opts,this),opts,this),opts,this),opts,this),opts,this);
+    const final=equipmentDamage(this,e,finaleDamage(e,damage,opts));
     if (!e.takeDamage(final, opts)) { if (e.alive && e.invulnerable) this.ui.number({ x: e.pos.x, y: e.scale, z: e.pos.z }, '免疫', 'info'); return; }
     if(this.player.has('hookchain') && (this.player._hookCd??0)<=0 && e.alive && !e.T.tough && Math.random()<0.15){
       this.player._hookCd=3;e.stun(1);const dir=this.player.pos.clone().sub(e.pos).setY(0);if(dir.length()>2){dir.setLength(Math.min(3,dir.length()-2));this.level.move(e.pos,dir.x,dir.z,e.radius);}
@@ -545,13 +571,20 @@ class Game {
     if(!opts.ally&&!opts.quiet)this.player.onHit(crit);
   }
 
+  rollMoonReward() {
+    const bases=basesFor(this.player.cls,this.player.level);
+    return makeItem(bases[Math.floor(Math.random()*bases.length)],{ilvl:this.player.level,rarity:'rare',affinity:this.player.cls});
+  }
+
   onEnemyKilled(e) {
+    const firstTwin=e.tag==='moon_twins'&&this.enemies.some(other=>other!==e&&other.alive&&other.tag==='moon_twins');
+    if(firstTwin){this.story.onKill(e);return;}
     if (e.tag !== 'summon' || Math.random() < 0.5) this.after?.(0.5, () => this.decals.blood(e.pos, (e.T.tough ? 3.4 : 2.2) * (e.scale ?? 1)));
     const T = e.T, pl = this.player;
     if(e.tag!=='summon')pl.gainXp(T.xp);
     if(e.tag!=='summon' && e.type!=='totem'){
-      pl.addMaterial(T.episode===6?'frost':T.episode===5?'barnacle':T.episode===4?'salt':T.episode===3?'insignia':T.episode===2?'venom':'bone',T.tough?3:1);
-      if(T.boss)pl.addMaterial('star');
+      pl.addMaterial(T.episode>=9?FINALE_CHAPTERS[T.episode-9].material:T.episode===8?'moonSilver':T.episode===7?'slagIron':T.episode===6?'frost':T.episode===5?'barnacle':T.episode===4?'salt':T.episode===3?'insignia':T.episode===2?'venom':'bone',T.tough?3:1);
+      if(T.boss&&!T.echo&&e.tag!=='moon_twins')pl.addMaterial('star');
       else if(T.tough)pl.addMaterial('soul',2);
       else if(Math.random()<0.45)pl.addMaterial('iron');
     }
@@ -563,7 +596,12 @@ class Game {
     // equipment: special and legendary gear only comes from the field
     if(e.tag!=='summon'){
       const chapter=T.episode??1;
-      if(T.boss){this.dropItem(rollDrop(pl.cls,Math.max(e.level,pl.level)+1,2,chapter,{apexEligible:true}),e.pos);this.dropItem(rollDrop(pl.cls,pl.level+1,1,chapter),e.pos);}
+      if(T.boss&&!T.echo&&e.tag!=='moon_twins'){
+        const first=rollDrop(pl.cls,Math.max(e.level,pl.level)+1,2,chapter,{apexEligible:true});
+        if(e.type==='oathroland'&&this.run?.mode!=='boss')this.story.eighth.reward=first;
+        else this.dropItem(first,e.pos);
+        this.dropItem(rollDrop(pl.cls,pl.level+1,1,chapter),e.pos);
+      }
       else if(T.tough){this.dropItem(rollDrop(pl.cls,pl.level+1,1,chapter,{apexEligible:true}),e.pos);this.dropItem(rollDrop(pl.cls,pl.level,0,chapter),e.pos);}
       else if(Math.random()<.14)this.dropItem(rollDrop(pl.cls,pl.level,0,chapter,{apexEligible:true}),e.pos);
     }
@@ -578,11 +616,15 @@ class Game {
 
   respawn() {
     this.timers=[];this.fx.clear();
+    if(this.level.moonDuel)this.level.moonDuel=null;
     this.ui.el.death.classList.add('hidden');
     for (const p of this.projectiles) p.mesh.removeFromParent();
     this.projectiles = [];
     for (const e of this.enemies) {
       if (!e.alive) continue;
+      if(e.T.episode===7)clearForgeCast(e);
+      if(e.T.episode===8)clearMoonCast(e);
+      if(e.T.episode>=9)clearFinaleCast(e);
       e.winterMinor=null;e.winterCd=2;e.harborMinor=null;e.harborCd=2;e.saltMinor=null;e.saltCd=2;e.ironMove=null;e.ironCd=2;e.stagger=0;e.frozen=0;e.slow=0;
       if (e.tag === 'summon') { e.dispose(); e.gone = true; continue; }
       if (e.T.boss) { e.asleep = true; e.hp = e.maxHp; e.summons = 0; e.phase=1; e.stag=null;e.iron=null;e.salt=null;e.harbor=null;e.winter=null;e.ironMove=null;e.intent='';e.barkUntil=0; e.bossT=1.2; e.specialCd=2; e.queue=[]; e.invulnerable = false; e.state = 'idle'; e.pos.copy(e.home); }
@@ -592,6 +634,9 @@ class Game {
     for (const a of this.allies) a.expire();
     this.inside.clear();
     this.player.revive(this.checkpoint);
+    if(this.level.id==='smelter'&&this.story.seventh.arena&&this.run?.mode!=='boss')this.level.openGate('forge_arena_gate');
+    this.story.reopenOath();
+    this.level.venting=false;this.level.steamCycle=null;
     this.gfx.snap(this.player.pos);
     this.fx.pillar(this.player.pos, 'fire', 80, 8);
     this.player.chillUntil=0;this.player.chillStacks=0;this.audio.setMood(this.level.spec.audio);
@@ -606,12 +651,39 @@ class Game {
   slowMo(sec, scale) { this.slowT = sec; this.slowScale = scale; }
 
   // ------------------------------------------------------------------ frame
-  loop() {
-    requestAnimationFrame(() => this.loop());
-    let real = Math.min(0.05, this.clock.getDelta());
-    if (!this.started) { if (this.ui.selecting) this.ui.updateSelect(real); return; }
-    if(this.touchMode&&innerWidth<innerHeight){this.input.swallow();this.touch.reset();return;}
-    if (this.paused||this.loadingLevel) { this.ui.el.gearOffer.hidden=true;this.ui.gearOfferItem=null;this.input.pressed.length = 0; return; }
+  refreshActivity() {
+    const covered = document.hidden || (this.touchMode && innerWidth < innerHeight);
+    this.audio.setInactive(covered);
+    if (covered) {
+      this.input.lmb = this.input.rmb = this.input.shift = this.input.blocked = false;
+      this.touch?.reset();
+      this.input.pressed.length = 0;
+    }
+    const active = !covered && (this.started ? !this.paused && !this.loadingLevel : this.ui.selecting);
+    if (!active) {
+      if (this.frameId !== null) cancelAnimationFrame(this.frameId);
+      this.frameId = null;
+      this.frameBudget.resetClock();
+    } else if (this.frameId === null) {
+      this.frameId = requestAnimationFrame(this.onFrame);
+    }
+    return active;
+  }
+
+  setPaused(paused) {
+    this.paused = paused;
+    this.input.swallow();
+    if (paused) { this.ui.el.gearOffer.hidden=true;this.ui.gearOfferItem=null;this.touch?.reset(); }
+    this.refreshActivity();
+  }
+
+  loop(now) {
+    this.frameId = null;
+    if (!this.refreshActivity()) return;
+    const ms = this.frameBudget.step(now, this.started ? this.frameBudget.fps : 24);
+    if (!ms) return;
+    const real = Math.min(0.05, ms / 1000);
+    if (!this.started) { this.ui.updateSelect(real); return; }
     let dt = real;
     if (this.stopT > 0) { this.stopT -= real; dt = 0; }
     if (this.slowT > 0) { this.slowT -= real; dt *= this.slowScale; }
@@ -619,6 +691,8 @@ class Game {
     if(import.meta.env.DEV&&params.get('qa')==='stag'&&params.has('slow'))dt*=.4;
     this.update(dt, real);
     this.gfx.render();
+    this.frameBudget.sample(ms);
+    this.gfx.setResolutionScale(this.frameBudget.scale);
   }
 
   update(dt, real) {
@@ -636,7 +710,7 @@ class Game {
     for (let i = this.allies.length - 1; i >= 0; i--) { const a = this.allies[i]; if (!a.update(dt)) { a.dispose(); this.allies.splice(i, 1); } }
     for (const n of this.npcs) {
       if (n.actor) {
-        if (n.actor.pos.distanceTo(pl.pos) < 9) n.actor.face(pl.pos.x, pl.pos.z);
+        if (!n.walking&&n.actor.pos.distanceTo(pl.pos) < 9) n.actor.face(pl.pos.x, pl.pos.z);
         n.actor.updateVisual(dt, 4);
       }
       if (n.marker.visible) { n.marker.position.y = 3.6 + Math.sin(this.time * 3) * 0.15; n.marker.rotation.y += dt * 2; }
@@ -646,22 +720,20 @@ class Game {
     this._updateEmitters(dt);
     this._updateTriggers();
     lv.update(dt);
-    updateWinterWeather(this,dt);
+    updateWinterWeather(this,dt);updateForgeFloor(this,dt);
     this.fx.update(dt);
     this.decals.update(dt);
-    this.particles.update(dt, innerHeight, this.gfx.camera.fov);
-    for (const ps of [this.particles, this.smoke, this.flames, this.blazes, this.blasts, this.puffs, this.dusts]) { if (ps !== this.particles) ps.update(dt, innerHeight, this.gfx.camera.fov); ps.setLights(this.gfx); }
     this.gfx.update(real, pl.pos);
+    const particleHeight = innerHeight * this.gfx.renderer.getPixelRatio() / Math.min(devicePixelRatio, this.low ? 1 : this.gfx.Q.ratio);
+    for (const ps of this.particlePools) {
+      ps.update(dt, particleHeight, this.gfx.camera.fov);
+      if(ps.active)ps.setLights(this.gfx);
+    }
     this.audio.listener.x = pl.pos.x; this.audio.listener.z = pl.pos.z;
     let threat = 0;
     for (const e of this.enemies) if (e.alive && (e.state === 'chase' || e.state === 'attack') && Math.abs(e.pos.x - pl.pos.x) + Math.abs(e.pos.z - pl.pos.z) < 24) threat += e.T.boss ? 4 : e.T.tough ? 2 : 1;
     this.audio.setIntensity(Math.min(1, threat / 4));
     this.ui.update(real);
-    // performance hint: if the high preset struggles for a while, suggest a lower one (once)
-    if (!this._perfHinted && this.quality !== 'low') {
-      this._fpsT = (this._fpsT ?? 0) + real; this._fpsN = (this._fpsN ?? 0) + 1;
-      if (this._fpsT > 12) { const fps = this._fpsN / this._fpsT; this._fpsT = 0; this._fpsN = 0; if (fps < 35) { this._perfHinted = true; this.ui.toast('画面不够流畅？可以按 Esc 在菜单里把画质调低'); } }
-    }
   }
 
   _pickHover() {
@@ -675,9 +747,18 @@ class Game {
     const scale = innerHeight / 900;
     for (const e of this.enemies) if (e.alive) test(e, 1.2 * e.scale, 50 * scale * e.scale);
     for (const n of this.npcs) test(n, 1.3, 50 * scale);
+    for (const t of this.level.interactions) test(t,1.12,(t.propBound?72:57)*scale);
     for (const c of this.chests) if (!c.open) test(c, 0.6, 46 * scale);
     for (const l of this.loot) if (l.kind === 'item' && l.t > 0.45) test(l, 0.3, 34 * scale);
     return best;
+  }
+
+  queueInteraction(target) {
+    const p=this.player;
+    if(!target||!p?.alive||this.cinematic||this.loadingLevel||this.paused||this.ui.panelOpen)return;
+    p.interactTarget=target;
+    p.queued=null;
+    p.moveTo(target.pos.x,target.pos.z);
   }
 
   _handleInput(dt) {
@@ -688,8 +769,11 @@ class Game {
     if (keys.includes('KeyI') || keys.includes('KeyB') || keys.includes('KeyC')) ui.toggleBag();
     if (keys.includes('KeyK')) ui.openGrowth('skills');
     if (keys.includes('Escape') && ui.panelOpen) { ui.closePanels(); return; }
-    if(ui.panelOpen)return;
-    if (this.cinematic || !pl.alive) { this.hover = null; return; }
+    if(ui.panelOpen||this.cinematic||!pl.alive){
+      if(ui.promptTarget)ui.prompt(null);
+      this.hover=null;
+      return;
+    }
 
     const hover = (this.hover = this.touchMode?null:this._pickHover());
     const enemy = hover && !hover.kind ? hover : null;
@@ -705,7 +789,7 @@ class Game {
       else if (k === 'Space') pl.castSlot(5, inp.ground.clone(), null);
       else if (k === 'Digit1') pl.usePotion('hp');
       else if (k === 'Digit2') pl.usePotion('mp');
-      else if (k === 'lmb' && hover?.kind) { pl.interactTarget = hover; pl.queued = null; pl.moveTo(hover.pos.x, hover.pos.z); inp.blocked = true; }
+      else if (k === 'lmb' && hover?.kind) { this.queueInteraction(hover); inp.blocked = true; }
     }
     if (inp.rmb || keys.includes('rmb')) pl.castSlot(1, aim, enemy);
     if ((inp.lmb || keys.includes('lmb')) && !inp.blocked) {
@@ -719,13 +803,19 @@ class Game {
     if (it && pl.pos.distanceTo(it.pos) < (it.kind === 'item' ? 1.8 : 3.4)) {
       pl.interactTarget = null; pl.stop(); pl.face(it.pos.x, it.pos.z);
       if (it.kind === 'item') this.pickupItem(it);
-      else { this.audio.play('ui'); if (it.kind === 'npc') this.story.onTalk(it.id); else this.openChest(it); }
+      else { this.audio.play('ui'); if (it.kind === 'npc') this.story.onTalk(it.id); else if(it.kind==='mechanism')this.story.onTrigger(it.id,it.trigger);else this.openChest(it); }
     } else if (it && !pl.path.length && pl.lock <= 0) pl.interactTarget = null;
-    if (hover?.kind === 'npc') ui.prompt(hover.name);
+    if(this.cinematic||this.loadingLevel)return;
+    const nearby=t=>t?.propBound&&t.pos.distanceToSquared(pl.pos)<=36;
+    const current=nearby(ui.promptTarget)&&ui.el.prompt.matches(':hover,:focus-visible')?ui.promptTarget:null;
+    const action=current??(nearby(hover)?hover:!hover?.kind?this.level.interactions.find(nearby):null);
+    if (action) ui.prompt(action.name,action);
+    else if (hover?.kind === 'npc') ui.prompt(hover.name);
     else if (hover?.kind === 'chest') ui.prompt('打开' + hover.name);
+    else if (hover?.kind === 'mechanism') ui.prompt(hover.name);
     else if (hover?.kind === 'item') ui.prompt('拾取 ' + hover.name);
     else if (this._hoverPrompt) ui.prompt(null);
-    this._hoverPrompt = !!hover?.kind;
+    this._hoverPrompt = !!(hover?.kind||action);
   }
 
   _updateProjectiles(dt) {
@@ -733,20 +823,20 @@ class Game {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       p.life -= dt;
-      const previous=p.pos.clone();
+      const x=p.pos.x,z=p.pos.z;
       p.pos.addScaledVector(p.vel, dt);
       p.mesh.position.copy(p.pos);
       p.trail(dt, p);
       if (p.light && p.light.userData.token === p.lightTok) p.light.position.copy(p.pos);
       let hit = null, done = false;
-      if (!lv.clear(previous.x,previous.z,p.pos.x,p.pos.z,0.12) || p.life <= 0) done = true;
+      if (!lv.clear(x,z,p.pos.x,p.pos.z,0.12) || p.life <= 0) done = true;
       else if (p.team === 'player') {
-        for (const e of this.enemies) if (e.alive && !p.hits.has(e) && Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < p.r + e.radius) {
+        for (const e of this.enemies) if (e.alive && !p.hits.has(e) && sweptHit(x,z,p.pos.x,p.pos.z,e.pos.x,e.pos.z,p.r+e.radius)) {
           if (p.pierce) { p.hits.add(e); p.onHit?.(e, p.pos.clone()); } else { hit = e; done = true; break; }
         }
       } else {
-        if (pl.alive && pl.invuln <= 0 && Math.hypot(pl.pos.x - p.pos.x, pl.pos.z - p.pos.z) < p.r + 0.55) { hit = pl; done = true; }
-        else for (const a of this.allies) if (a.alive && Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) < p.r + a.radius) { hit = a; done = true; break; }
+        if (pl.alive && pl.invuln <= 0 && sweptHit(x,z,p.pos.x,p.pos.z,pl.pos.x,pl.pos.z,p.r+.55)) { hit = pl; done = true; }
+        else for (const a of this.allies) if (a.alive && sweptHit(x,z,p.pos.x,p.pos.z,a.pos.x,a.pos.z,p.r+a.radius)) { hit = a; done = true; break; }
       }
       if (done) {
         if (!(p.pierce && !hit)) p.onHit?.(hit, p.pos);
@@ -796,6 +886,12 @@ class Game {
         }
       } else if (e.kind === 'candle') {
         if (e.acc > 0.06) { e.acc = 0; P.emit({ pos: e, count: 1, speed: [0, 0.05], up: 0.3, life: [0.15, 0.3], size: [0.2, 0.32], c0: [2.4, 1.3, 0.4], c1: [0.8, 0.2, 0.05], tex: 'candle', rot: [-0.05, 0.05] }); }
+      } else if(e.kind==='forgeAir'&&e.acc>(e.hot?.38:.66)){
+        e.acc=0;
+        this.smoke.emit({pos:e,count:1,radius:e.hot?.66:.27,speed:[.14,.57],up:e.hot?.94:.62,life:[.8,1.7],
+          size:[.59,1.08],c0:e.hot?[.44,.23,.13]:[.40,.49,.53],c1:[.19,.19,.20],alpha:.25,grow0:.56,grow1:1.8,tex:'smoke',spin:[-.29,.29]});
+        if(e.hot)P.emit({pos:e,count:this.low?1:2,radius:.88,speed:[.19,.91],up:1.7,life:[.58,1.35],
+          size:[.043,.095],c0:[3.3,1.17,.28],c1:[.63,.12,.022],drag:.6,gravity:-.3});
       } else if (e.kind === 'campfire') {
         while (e.acc > 0.025) { e.acc -= 0.025;
           if (Math.random() < 0.15) this.blazes.emit({ pos: { x: e.x, y: 1.45, z: e.z }, count: 1, radius: 0.2, flat: true, speed: [0, 0.1], up: 0.25, life: [0.8, 1.2], size: [2.8, 3.4], c0: [0.5, 0.3, 0.17], c1: [0.5, 0.32, 0.22], loop: true, rot: [-0.12, 0.12], alpha: 0.9 });
@@ -822,6 +918,7 @@ class Game {
     if (this.cinematic || !this.player.alive) return;
     const pl = this.player;
     for (const t of this.level.def.triggers) {
+      if(t.manual)continue;
       const inside = containsTrigger(t,pl.pos);
       if (inside && !this.inside.has(t.id)) { this.inside.add(t.id); this.story.onTrigger(t.id, t); if(this.cinematic)break; }
       else if (!inside && this.inside.has(t.id)) { this.inside.delete(t.id); this.story.onTriggerLeave(t.id); }
@@ -839,17 +936,21 @@ window.makeItem = makeItem;
 $('#respawn').addEventListener('click', () => game.respawn());
 for (const btn of document.querySelectorAll('#qualrow button')) {
   btn.classList.toggle('on', btn.dataset.q === game.quality);
+  btn.setAttribute('aria-pressed', String(btn.dataset.q === game.quality));
   btn.addEventListener('click', () => {
     if (btn.dataset.q === game.quality) return;
     try { localStorage.setItem('emberspeaker.quality', btn.dataset.q); } catch {}
     game.save?.(true);
-    location.reload();
+    if (params.has('q')) {
+      params.set('q', btn.dataset.q);
+      location.search = params.toString();
+    } else location.reload();
   });
 }
-$('#resume').addEventListener('click', () => { game.paused = false; $('#pause').classList.add('hidden'); });
+$('#resume').addEventListener('click', () => { game.setPaused(false); $('#pause').classList.add('hidden'); });
 $('#quit').addEventListener('click', () => game.returnToTitle());
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'Escape' && game.started && !game.ui.inDialogue && !game.ui.panelOpen) { game.paused = !game.paused; $('#pause').classList.toggle('hidden', !game.paused); game.clock.getDelta(); }
+  if (e.code === 'Escape' && !e.repeat && game.started && !game.runFinished && !game.ui.inDialogue && !game.ui.panelOpen) { game.setPaused(!game.paused); $('#pause').classList.toggle('hidden', !game.paused); }
 });
 window.addEventListener('beforeunload', () => game.save(true));
 game.boot();

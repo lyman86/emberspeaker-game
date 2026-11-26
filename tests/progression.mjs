@@ -162,7 +162,6 @@ await import('./runs-loading.mjs');
 await import('./salt.mjs');
 
 await import('./mage-effects.mjs');
-await import('./salt-art.mjs');
 await import('./balance.mjs');
 await import('./encounter-balance.mjs');
 
@@ -177,3 +176,11 @@ await import("./snow-revision.mjs");
 await import("./character-redesign.mjs");
 
 await import("./boss-motion-sound.mjs");
+
+await import("./forge.mjs");
+await import("./energy.mjs");
+await import("./touch-combat.mjs");
+
+await import("./moonshadow.mjs");
+
+await import("./finale.mjs");

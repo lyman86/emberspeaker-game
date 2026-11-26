@@ -103,10 +103,81 @@ PROFILES.frostthrall={file:'warrior',map:PROFILES.warrior.map};
 PROFILES.snowraider={file:'bram',map:PROFILES.raider.map};
 PROFILES.icemaiden={file:'vera',map:PROFILES.saltqueen.map};
 PROFILES.frostmonk={file:'mage',map:{...PROFILES.mage.map,Spellcast_Raise:'summon'}};
-PROFILES.winterabbess={file:'winter_abbess',animations:'model',map:{Idle:'Idle',Idle_B:'Idle',Running_A:'Walk',Running_B:'Walk',Walking_A:'Walk',Walking_Backwards:'Walk',Hit_A:'Hit',Hit_B:'Hit',Death_A:'Death',Death_B:'Death',attack:['Strike',0,1,.58],Spellcast_Raise:['Cast',0,1,.55],Spellcast_Summon:['Cast',0,1,.55]}};
+const SOVEREIGN_LOCOMOTION={Idle:'Idle',Idle_B:'Idle',Running_A:'Walk',Running_B:'Walk',Walking_A:'Walk',Walking_Backwards:'Walk',Hit_A:'Hit',Hit_B:'Hit',Death_A:'Death',Death_B:'Death'};
 
 const WINTER_CREATURE={Idle:'Idle',Idle_B:'Idle',Running_A:'Walk',Running_B:'Walk',Walking_A:'Walk',Walking_Backwards:'Walk',Hit_A:'HitRecieve',Hit_B:'HitRecieve',Death_A:'Death',Death_B:'Death',attack:['Bite_InPlace',0,1,.55],leap:['Jump',0,1,.8],Spellcast_Raise:['No',0,1,.6]};
 PROFILES.snowyeti={file:'snowbeast',animations:'model',lockRoot:['mixamorigHips'],scale:1,map:{Idle:'idle',Idle_B:'idle',Running_A:'Giant Run',Running_B:'Giant Run',Walking_A:'Giant Run',Walking_Backwards:'Giant Run',Hit_A:['Death',0,.14],Hit_B:['Death',0,.14],Death_A:'Death',Death_B:'Death',attack:['Right Punch',.1,.9,.55],leap:['Jump Slam',.265,.55,.83]}};
 PROFILES.frostgiant={file:'icegiant',animations:'model',lockRoot:['Body','MonsterArmature'],scale:1.25,map:WINTER_CREATURE};
 
-PROFILES.saltqueen={file:'salt_sovereign',animations:'model',map:{...PROFILES.winterabbess.map}};
+PROFILES.saltqueen={file:'salt_sovereign',animations:'model',map:{
+  ...SOVEREIGN_LOCOMOTION,attack:['Strike',0,1,.58],Spellcast_Raise:['Cast',0,1,.55],Spellcast_Summon:['Cast',0,1,.55],
+}};
+PROFILES.winterabbess={file:'winter_abbess_mist',animations:'model',map:{
+  ...SOVEREIGN_LOCOMOTION,
+  attack:['Scythe sweep',0,1,27/35],
+  Spellcast_Raise:['Lance command',0,1,37/46],
+  Spellcast_Summon:['Send procession',0,1,41/54],
+  sanctumCleave:['Scythe sweep',0,1,27/35],
+  sanctumLances:['Lance command',0,1,37/46],
+  sanctumRequiem:['Sing requiem',0,1,53/72],
+  sanctumProcession:['Send procession',0,1,41/54],
+  sanctumWhiteout:['Invoke whiteout',0,1,58/83],
+  sanctumMist:['Release black mist',0,1,40/57],
+}};
+
+const FORGE_LOCOMOTION={Idle:'Idle',Idle_B:'Idle',Running_A:'Walk',Running_B:'Walk',Walking_A:'Walk',
+  Hit_A:'Hit',Hit_B:'Hit',Death_A:'Death',Death_B:'Death'};
+for(const name of ['forgeminer','slagbeast','boilermonk','slaggeneral']){
+  const attack=['Attack',0,1,name==='slagbeast'?20/37:23/34];
+  PROFILES[name]={file:name,animations:'model',map:{...FORGE_LOCOMOTION,attack,forgeSkill:attack},...(name==='slagbeast'?{scale:1.4}:{})};
+}
+PROFILES.lavagolem={file:'lavagolem',animations:'model',map:{...FORGE_LOCOMOTION,attack:['Two blows',0,1,28/53],
+  forgeHammer:['Two blows',0,1,28/53],forgeCrush:['Deep strike',0,1,34/55]}};
+PROFILES.forgeking={file:'forgeking',animations:'model',map:{...PROFILES.lavagolem.map,
+  forgeRails:['Open the rails',0,1,36/63],forgeMolds:['Drop the molds',0,1,40/62],
+  forgeFlood:['Furnace backwash',0,1,53/100]}};
+PROFILES.forge_mara={file:'forge_mara',animations:'model',map:{Idle:'Idle'}};
+
+const MOON_HUMAN={
+ Idle:'idle_plain',Idle_B:'idle_plain',Walking_A:'m_walk',Running_A:'ss_run',Running_B:'ss_run',Walking_Backwards:'walk_back',
+ Hit_A:['hit',0,.62],Hit_B:['hit',0,.62],Death_A:'fall_back',Death_B:'ss_death',
+ attack:['ss_slash',.18,.82,.44],moonCast:['cast2h',.23,.84,.59],
+};
+for(const [name,map] of Object.entries({
+ moonelf:{},moonshade:{Running_A:'run',attack:['ss_kick',.22,.79,.44]},
+ moonwitch:{Idle:'magic_idle',Running_A:'run',attack:MOON_HUMAN.moonCast},
+ moonwarden:{Idle:'m_idle',Running_A:'m_walk',Running_B:'m_walk',attack:['m_swipe',.21,.86,.48],Death_A:'m_death',Death_B:'m_death'},
+ moontwin_l:{},moontwin_r:{Idle:'magic_idle',Idle_B:'magic_idle',Running_A:'run'},
+ atila:{talk:'talk'},moonwitness:{talk:'talk'},
+}))PROFILES[name]={file:name,map:{...MOON_HUMAN,...map}};
+PROFILES.oathroland={file:'oathroland',animations:'model',map:{...FORGE_LOCOMOTION,
+ attack:['Kneel',0,1,33/55],oathCleave:['Kneel',0,1,33/55],
+ oathReturn:['Return blade',0,1,30/60],oathChant:['Hold the oath',0,1,56/80],oathTrial:['Pass judgment',0,1,40/79],
+}};
+
+// Blender-authored armor and props ride the same supported locomotion skeletons.
+for(const [name,base]of Object.entries({clockmaster:'bram',camilla:'vera',uriel:'elite',ashenking:'roland'})){
+ const model=PROFILES[base];
+ PROFILES[name]={...model,file:name,builtinGear:undefined,hide:undefined,map:{...MOON_HUMAN,...model.map,
+  finaleSlash:name==='uriel'?['m_swipe',.18,.92,.47]:['ss_slash',.12,.92,.46],
+  finaleCast:['cast2h',.10,.97,.61],
+  finaleThrow:['throw',.12,.93,.58],finaleCrush:['ax_down',.09,.97,.52],
+  finaleRaise:['raise',.07,.97,.73],finaleConjure:['conjure',.08,.96,.63],
+  finaleThrust:['ss_power',.12,.90,.49],finaleGrab:['cast1h',.02,.94,.61],
+  finaleBrace:['ss_powerup',.05,.91,.63],finaleSummon:['summon',.06,.97,.66]}};
+}
+for(const name of ['stag','boss','ironking','angler','forgeking','oathroland','moontwin_l','moontwin_r']){
+ const model=PROFILES[name];
+ if(!model.map)continue;
+ model.map.finaleSlash=model.map.attack??model.map.Idle;
+ model.map.finaleCast=model.map.oathChant??model.map.Spellcast_Summon??model.map.forgeRails??model.map.attack??model.map.Idle;
+}
+
+PROFILES.redwitness={file:'arissa',map:{...MOON_HUMAN,talk:'talk'}};
+for(const [name,base]of Object.entries({
+ clockdoll:'moonshade',gearfoot:'warrior',copperframe:'moonwarden',clockadept:'moonwitch',
+ nosfer:'moonshade',bloodthrall:'moonelf',bloodblade:'moontwin_l',bloodwitch:'moonwitch',
+ riftbeast:'moonwarden',riftfiend:'moonshade',riftogre:'moonwarden',riftbinder:'mage',
+ crownghost:'moonshade',crownknight:'moontwin_l',bellsworn:'moonwarden',bellsmith:'mage',
+}))PROFILES[name]={...PROFILES[base],file:name};
+PROFILES.crownknight.map={...PROFILES.crownknight.map,Spawn_Ground:['raise',.25,.88]};

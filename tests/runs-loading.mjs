@@ -14,6 +14,20 @@ import { CLASSES } from '../src/game/classes.js';
 import { CLASS_SKILLS } from '../src/game/skills.js';
 import { GameAudio } from '../src/core/audio.js';
 const noop=()=>{};
+
+// Release assets referenced through manifests or loader-generated paths.
+const audioManifest=JSON.parse(fs.readFileSync('public/audio/manifest.json','utf8'));
+for(const group of Object.values(audioManifest))for(const entry of Object.values(group)){
+ for(const file of entry.files??[entry.file])assert(fs.existsSync('public/audio/'+file),'missing audio '+file);
+}
+for(const id of new Set(Object.values(PBR_SETS).map(set=>set.id))){
+ for(const map of ['diff','nor','arm'])assert(fs.existsSync(`public/assets/pbr/${id}/${map}.jpg`),'missing texture '+id+'/'+map);
+}
+const arrow=JSON.parse(fs.readFileSync('public/assets/weapons/Skeleton_Arrow.gltf','utf8'));
+for(const {uri} of [...arrow.buffers,...arrow.images]){
+ if(uri&&!uri.startsWith('data:'))assert(fs.existsSync('public/assets/weapons/'+uri),'missing arrow asset '+uri);
+}
+
 // Resource plans must cover actual map constructors, including scanned props hidden behind legacy names.
 for(const factory of Object.values(LEVELS)){
  const spec=factory(),needed=levelResources(spec,'mage'),usedModels=new Set(),usedMaterials=new Set(),mat=new T.MeshStandardMaterial();
@@ -31,7 +45,7 @@ assert(!MENU_RESOURCES.models.includes('mx:boss'));assert(!MENU_RESOURCES.models
 const flat=levelResources(LEVELS.saltflat(),'mage');assert(!flat.models.includes('mx:boss'));assert(!flat.models.includes('mx:minion'));assert(!flat.models.includes('ph:GothicCabinet_01'));
 const camp=levelResources(LEVELS.camp(),'mage');assert(!camp.models.includes('mx:boss'));assert(!camp.models.includes('mx:elite'));assert(!camp.materials.includes('forestFloor'));
 for(const c of CHAPTERS){const spec=LEVELS[c.bossMap]();spec.def.spawns=spec.def.spawns.filter(e=>e.type===c.boss);const list=levelResources(spec,'mage').models;
- for(const child of ({boss:['minion','warrior'],stag:['minion'],ironking:['rebel'],saltqueen:['warrior','mage'],angler:['drowned'],winterabbess:['frostthrall']})[c.boss])assert(list.includes('mx:'+PROFILES[child].file),'boss summon model');}
+ for(const child of (({boss:['minion','warrior'],stag:['minion'],ironking:['rebel'],saltqueen:['warrior','mage'],angler:['drowned'],winterabbess:['frostthrall']})[c.boss]??[]))assert(list.includes('mx:'+PROFILES[child].file),'boss summon model');}
 // Concurrent requests deduplicate; failures can retry; release skips retained shared models.
 {
  const a=new Assets(),calls=[],disposed=[];let fail=true;
@@ -48,7 +62,7 @@ for(const c of CHAPTERS){const spec=LEVELS[c.bossMap]();spec.def.spawns=spec.def
 assert.equal(runSaveKey('mage'),'emberspeaker.save.mage');assert.equal(runSaveKey('mage',true),'emberspeaker.qa.mage');
 for(const mode of ['chapter','boss'])for(const c of CHAPTERS)for(const cls of Object.keys(CLASSES)){
  const setup=challengeSetup(mode,c.id),p=Object.assign(Object.create(Player.prototype),{cls,C:CLASSES[cls],skills:CLASS_SKILLS[cls],buffs:{},game:{ui:{refreshStats:noop}},refreshGear:noop});
- prepareChallengePlayer(p,setup);assert.equal(p.level,mode==='boss'?c.bossLevel:c.level);assert(p.skillPoints>=0);assert.equal(p.hp,p.maxHp);assert(Object.values(p.equip).length>=6);if(c.id<5)assert(!setup.flags.ep4?.done);else{assert(setup.flags.ep4.done);assert.equal(setup.flags.tongues,c.id===6?4:3);}
+ prepareChallengePlayer(p,setup);assert.equal(p.level,mode==='boss'?c.bossLevel:c.level);assert(p.skillPoints>=0);assert.equal(p.hp,p.maxHp);assert(Object.values(p.equip).length>=6);if(c.id<5)assert(!setup.flags.ep4?.done);else{assert(setup.flags.ep4.done);assert.equal(setup.flags.tongues,c.id>=10?6:c.id>=8?5:c.id>=6?4:3);}
  if(c.id===1)assert(!setup.flags.bossDead);if(c.id>1)assert(setup.flags.bossDead);if(c.id>2)assert(setup.flags.ep2.done);if(c.id>3)assert(setup.flags.ep3.done);
 }
 // Recorded loops request only the active mood, and episode-two effects are not fetched by other chapters.

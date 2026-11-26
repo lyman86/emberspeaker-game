@@ -263,6 +263,9 @@ export class Player extends Actor {
     if (this.mp < s.cost) { g.ui.noMana(this.C.res.name); return false; }
     this.mp -= s.cost;
     this.cds[s.id] = this.skillCooldown(s);
+    if(s.slot===5&&(this._branchStepUntil??0)>g.time&&this.has('branchboots')){
+      this._branchStepUntil=0;this.cds[s.id]*=.82;
+    }
     g.ui.flashSkill(s.id);
     if (!s.self) this.face(aim.x, aim.z);
     this.queued = null;
@@ -319,7 +322,7 @@ export class Player extends Actor {
     let v = incomingDamage(dmg,this,attack)*(this.buffs.ironmarch?.9:1);
     if (this.shield > 0) {
       if (this.has('aegis')) v *= 0.8;
-      const ab = Math.min(this.shield, v); this.shield -= ab;this._apexShield=Math.max(0,(this._apexShield??0)-ab); v -= ab; this.shieldHit(from);
+      const ab = Math.min(this.shield, v * (attack?.guardBreak ? .65 : 1)); this.shield -= ab;this._apexShield=Math.max(0,(this._apexShield??0)-ab); v -= ab; this.shieldHit(from);
       if (this.shield <= 0) { this.showShield(false); delete this.buffs.shield; }
       if (v <= 0) { g.ui.number(this.pos, '吸收', 'info'); return; }
     }
@@ -328,7 +331,16 @@ export class Player extends Actor {
       this._thornCd=3;g.fx.explode(this.pos,5,'poison',0.5);for(const e of g.enemiesNear(this.pos,5))g.hurtEnemy(e,this.roll(20,28,'poison'),{pal:'poison',quiet:true});
     }
     this.hp -= v;
-    if(attack?.kind==='heavy')this.woundUntil=g.time+5;
+    if(attack?.kind==='heavy'){
+      this.woundUntil=g.time+5;
+      if(this.has('silvermantle')&&(this._silverMantleAt??0)<=g.time){
+        this._silverMantleAt=g.time+18;this._silverMantleUntil=g.time+3;
+      }
+    }
+    if(attack?.guardBreak){
+      if(!(this.guardBreakUntil>g.time))g.ui.number(this.pos,'破盾 · 治疗减弱','info');
+      this.guardBreakUntil=g.time+6;
+    }
     if(attack?.erosion){this.saltExposure=Math.min(3,(this.saltExposureUntil>g.time?this.saltExposure??0:0)+1);this.saltExposureUntil=g.time+4;}
     this.flash(0.8);
     if (this.cls === 'warrior') this.gainRes(4);
@@ -347,7 +359,7 @@ export class Player extends Actor {
 
   revive(at) {
     this.plagueStacks=0;this.plagueUntil=0;
-    this.potionCd=0;this._lifeHitAt=0;this._bloodAt=0;this.woundUntil=0;this.drenched=0;this.drenchedUntil=0;this.saltExposure=0;this.saltExposureUntil=0;
+    this.potionCd=0;this._lifeHitAt=0;this._bloodAt=0;this.woundUntil=0;this.guardBreakUntil=0;this.drenched=0;this.drenchedUntil=0;this.saltExposure=0;this.saltExposureUntil=0;
     this.alive = true; this.hp = this.maxHp; this.mp = this.maxMp * this.C.res.start; this.lock = 0; this.pending = null; this.path = [];
     this.pos.set(at.x, 0, at.z);
     this.play('Idle', { restart: true });
@@ -505,7 +517,7 @@ export class Player extends Actor {
       const q = this.queued;
       if (q && (!q.target.alive || this.lock > 0 && false)) this.queued = null;
       else if (q && this.pos.distanceTo(q.target.pos) - q.target.radius <= this.skills[q.i].melee - 0.4) { this.stop(); this.castSlot(q.i, q.target.pos, q.target); }
-      const speed = this.speed * (this.buffs.gravewalker ? 1.3 : this.buffs.ironmarch?1.18:1);
+      const speed = this.speed * (this.buffs.gravewalker ? 1.3 : this.buffs.ironmarch?1.18:1) * ((this._forgeStepUntil??0)>g.time||(this._silverMantleUntil??0)>g.time?1.12:1);
       if (this.lock > 0) this.lock -= dt;
       else if (this.manualMove||this.path.length) {
         const manual=this.manualMove,wp=manual?{x:this.pos.x+manual.x*3,z:this.pos.z+manual.z*3}:this.path[0];

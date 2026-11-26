@@ -5,6 +5,8 @@ import * as THREE from 'three';
  * arm = ambient occlusion (R), roughness (G), metalness (B).
  */
 export const PBR_SETS = {
+  mineStone:{id:'brown_mud_rocks_01',tint:0x777075,pom:.042}, mineWall:{id:'dark_rock',tint:0x888085},
+  forgeStone:{id:'slate_floor_03',tint:0xb49882,pom:.034}, forgeWall:{id:'medieval_blocks_02',tint:0x83645d},
   snow:{id:'brown_mud_rocks_01',tint:0xe4eff4},iceStone:{id:'monastery_stone_floor',tint:0xb9cddd},iceWall:{id:'medieval_blocks_02',tint:0xc1d4e2},
   wetDock:{id:'weathered_brown_planks',tint:0x8e9c91},
   wetStone:{id:'slate_floor_03',tint:0x9eaba6},
@@ -80,6 +82,7 @@ export class Materials {
       m.customProgramCacheKey=()=> 'harbor-wet-stone-v1';
     }
     if (S.pom && this.pom !== false) addParallax(m, S.pom);
+    if(name==='mineStone'){m.roughness=.59;m.metalness=.10;m.normalScale.set(.88,.88);}
     if(name==='snow'){
       m.roughness=.94;m.metalness=0;m.normalScale.set(.45,.45);
       m.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <alphamap_fragment>',`#include <alphamap_fragment>

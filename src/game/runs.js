@@ -1,5 +1,6 @@
 import { XP_TABLE, freeRank, earnedPoints, requiredLevel, canUpgradeSlot } from './progression.js';
 import { makeItem, BASES } from './items.js';
+import { FINALE_CHAPTERS } from './finale-data.js';
 
 export const CHAPTERS = [
  {id:1,title:'午夜钟声',subtitle:'墓园与缄默墓穴',start:'camp',bossMap:'crypt',boss:'boss',bossName:'缄默守墓人 · 莫尔丹',level:1,bossLevel:6,point:[16,8],color:'#8b91ba',feature:'唤醒亡者 · 夺取钥舌'},
@@ -8,6 +9,9 @@ export const CHAPTERS = [
  {id:4,title:'盐沙古墓',subtitle:'灰盐荒原与沙埋神殿',start:'saltflat',bossMap:'salttomb',boss:'saltqueen',bossName:'盐之女王 · 瑟芮娅',level:13,bossLevel:16,point:[21,13],color:'#e1c99b',feature:'盐晶导流 · 沙暴中的安全区'},
  {id:5,title:'沉钩之港',subtitle:'雾岛港口与沉船墓场',start:'harbor',bossMap:'wreck',boss:'angler',bossName:'深渊铃鱼 · 奥尔古',level:16,bossLevel:18,point:[21,13],color:'#83bac2',feature:'断钟链 · 破灯囊 · 位移穿潮'},
  {id:6,title:'寒脊哀歌',subtitle:'寒脊山口与冰封修道院',start:'frostpass',bossMap:'monastery',boss:'winterabbess',bossName:'冬死修女长 · 伊瑟拉',level:18,bossLevel:20,point:[19,13],color:'#a3cddd',feature:'接续薪火 · 打断安魂 · 暴雪避风'},
+ {id:7,title:'熔心矿坑',subtitle:'黑铁矿道与熔炉大厅',start:'ironmine',bossMap:'smelter',boss:'forgeking',bossName:'炉王 · 卡尔沃',level:20,bossLevel:22,point:[17,12],color:'#dd9b62',feature:'冷却走道 · 泄压破绽 · 第五次反鸣'},
+ {id:8,title:'月影残林',subtitle:'银月废都与沉月誓厅',start:'moonwood',bossMap:'oathhall',boss:'oathroland',bossName:'堕誓者 · 罗兰',level:22,bossLevel:24,point:[19,16],color:'#9cc5d6',feature:'西灯护送 · 东灯取证 · 沉月撤令'},
+ ...FINALE_CHAPTERS,
 ];
 export const MODES = [
  {id:'story',name:'故事模式',en:'THE SEVEN BELLS',desc:'跟随钟声继续旅程，保留英雄的装备与成长。'},
@@ -23,7 +27,15 @@ export function challengeSetup(mode,chapter) {
  if(c.id>3)flags.ep3={done:true,bossDead:true,knight:true,orders:true,standards:[]};
  if(c.id>4)flags.ep4={done:true,blueprint:true,bossDead:true,priest:true,mirrors:['west','east'],seals:[]};
  if(c.id>5){flags.tongues=4;flags.ep5={done:true,bossDead:true,captain:true,beacons:['beacon_west','beacon_east'],chains:['chain_west','chain_east']};}
+ if(c.id>=7)flags.ep6={done:true,started:true,giant:true,bossDead:true,fires:['fire_outpost','fire_ravine','fire_watch'],pages:['testament_west','testament_east']};
+ if(c.id>=8){flags.tongues=5;flags.ep7={done:true,bossDead:true,arena:true};}
+ if(c.id>=9){
+  flags.ep8={done:true,twins:true,verified:true,bossDead:true,exitWitness:'east'};
+  flags.finale=Object.fromEntries(FINALE_CHAPTERS.filter(ch=>ch.id<c.id).map(ch=>[ch.id,{done:true,steps:{}}]));
+  if(c.id>=10)flags.tongues=6;
+ }
  if(boss){
+  if(c.id===7)flags.ep7={started:true,rescued:true,vent:true,golem:true,ledger:true,arena:true};
   if(c.id===1)Object.assign(flags,{key:true});
   if(c.id===2)flags.ep2={started:true,messenger:true,hunter:true,butcher:true,totems:['totem_0','totem_1','totem_2']};
   if(c.id===3)flags.ep3={started:true,knight:true,orders:true,standards:[]};
@@ -38,7 +50,7 @@ export function prepareChallengePlayer(p,setup){
  p.equip={};
  const torso={mage:'robe',necro:'robe',ranger:'leather'}[p.cls]??'chest';
  for(const base of [...p.C.start,torso,'helm','gloves','boots','amulet','ring']){
-  const it=makeItem(base,{ilvl:Math.max(1,p.level-1),rarity:setup.mode==='boss'?'rare':setup.chapter===1?'common':'magic'});p.equip[BASES[base].slot]=it;
+  const it=makeItem(base,{ilvl:Math.max(1,p.level-1),rarity:setup.mode==='boss'||setup.chapter>=9?'rare':setup.chapter===1?'common':'magic'});p.equip[BASES[base].slot]=it;
  }
  p.skillRanks=Object.fromEntries(p.skills.map(s=>[s.id,freeRank(s.slot)]));
  let points=earnedPoints(p.level);

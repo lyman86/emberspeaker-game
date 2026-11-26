@@ -1,3 +1,6 @@
+import { moonMaps } from './moon-maps.js';
+import { finaleMaps } from './finale-maps.js';
+
 /**
  * Level definitions. Maps are carved on a grid (1 cell = 4 world units). North is -z (top of screen is north-west).
  * To add a new level: write a function returning carve(...) output and register it in LEVELS.
@@ -44,7 +47,13 @@ function camp() {
   d.room(11,27,13,28,',');d.trigger('harbor_road',12,28,{r:2.6,label:'南行海路 · 第五集'});
   d.room(1,23,4,25,',');d.trigger('salt_road',1,24,{r:3,label:'西行盐道 · 第四集'});
   d.room(20,24,23,25,',');d.trigger('winter_road',23,25,{r:3,label:'寒脊山道 · 第六集'});
+  d.room(5,27,7,28,',');d.trigger('mine_road',5,28,{r:2.8,label:'黑铁矿道 · 第七集'});
+  d.room(14,27,17,28,',');d.trigger('moon_road',16,28,{r:2.55,label:'银月林道 · 第八集'});
   d.room(20,20,23,22,',');d.trigger('iron_road',23,21,{r:3,label:'东行山道 · 第三集'});
+  d.room(20,23,24,25,',').trigger('sky_road',23,24,{label:'铁羽高架 · 第九集'});
+  d.room(1,25,5,27,',').trigger('dusk_road',2,26,{label:'薄暮城 · 第十集'});
+  d.room(7,26,9,29,',').trigger('rift_road',8,29,{label:'灰烬荒原 · 第十一集'});
+  d.room(19,26,21,29,',').trigger('crown_road',20,29,{label:'王城外环 · 第十二集'});
 
   d.torch(7, 19).torch(17, 19).torch(5, 23, 'W').torch(11, 18, 'W').torch(11, 2, 'W', 0x58d0a8).torch(13, 2, 'N', 0x58d0a8).torch(11, 2, 'N', 0x58d0a8);
   d.block(5, 19, 'crates_stacked').block(19, 19, 'barrel_large').block(5, 26, 'keg').block(19, 26, 'crates_stacked', { rot: 1.2 });
@@ -411,9 +420,15 @@ function monastery(){
  d.trigger('monastery_return',19,51,{r:2.8,label:'寒脊山口'});d.room(18,50,20,51,':');
  d.npc('winter_scribe',22,47,{model:'roland',name:'失声抄经人 · 伊文'});
  d.trigger('monastery_intro',19,42,{r:4});
- for(const [id,x,z]of [['testament_west',8,28],['testament_east',30,28]]){d.trigger(id,x,z,{r:3,label:'阅读遗书残页'});d.deco(x,z,'@winter_archive');}
+ for(const [id,x,z]of [['testament_west',8,28],['testament_east',30,28]]){d.trigger(id,x,z,{r:3,label:'阅读遗书残页'});d.deco(x,z,'sanctum_reliquary',{oz:-1.5});}
  d.trigger('abbess_intro',19,20,{bounds:[12,4,26,22]}).trigger('winter_testament',19,5,{r:3,label:'取回第一代拾钟人的遗书'}).trigger('winter_camp',13,5,{r:3,label:'返回霜暮营地'});
- d.deco(19,3,'@winter_archive');
+ d.deco(19,4,'sanctum_apse',{oz:-1.03});
+ d.deco(19,5,'sanctum_reliquary',{oz:-1.6});
+ d.deco(19,12,'sanctum_mosaic');
+ d.deco(19,24,'sanctum_gate');
+ d.deco(19,44,'sanctum_gate');
+ d.deco(11,12,'sanctum_gate',{ox:.9,rot:Math.PI/2,s:.92});
+ d.deco(27,12,'sanctum_gate',{ox:-.9,rot:-Math.PI/2,s:.92});
  for(const [type,x,z]of [['frostthrall',18,41],['frostmonk',20,39],['snowraider',15,34],['icemaiden',24,33],['frostthrall',18,31],['frostmonk',10,31],['snowraider',8,33],['icemaiden',9,27],['frostthrall',29,33],['frostmonk',28,30],['icemaiden',30,27],['snowraider',25,29],['frostthrall',18,26],['frostthrall',20,26]])d.spawn(type,x,z,{level:19});
  d.spawn('winterabbess',19,10,{level:20,tag:'winterabbess',asleep:true});
  for(const [x,z]of [[15,46],[24,44],[12,33],[26,33]])d.deco(x,z,'@winter_brazier',{lit:true});
@@ -423,4 +438,89 @@ function monastery(){
  return {id:'monastery',episode:6,name:'冰封修道院 · 无声圣所',sub:'遗书的名字 · 冬死者的祈祷',floor:'tile',audio:'monastery',def:d,mood:{bg:0x0f2030,fog:.009,hemi:[0xb7cde1,0x343e50,1.65],key:[0xc7ddf3,1.9],exposure:1.2,playerLight:30}};
 }
 
-export const LEVELS = { camp, crypt, forest, swamp, pass, fortress, saltflat, salttomb, harbor, wreck, frostpass, monastery };
+function ironmine() {
+ const d=carve(35,43);
+ d.room(13,37,21,40).room(16,33,18,36).room(10,29,24,32)
+  .room(17,27,17,28).room(12,21,23,26).room(23,23,25,23).room(26,20,31,25)
+  .room(9,17,16,21).room(8,13,15,17).room(13,10,20,13)
+  .room(13,5,22,10).room(16,3,18,4);
+ d.start={x:17,z:39};
+ d.gate('mine_vent_gate',17,27).gate('mine_cache_gate',25,23).gate('mine_lift_gate',17,4);
+ d.trigger('mine_intro',17,39,{r:8}).trigger('mine_camp',15,39,{label:'返回霜暮营地'})
+  .trigger('mine_vent',13,30,{label:'拉下主泄压闸'}).trigger('mine_rescue',21,25,{label:'抬起救生栅栏'})
+  .trigger('mine_bypass',23,24,{label:'转动旁路手轮'}).trigger('mine_tags',30,22,{label:'取回矿工工牌'})
+  .trigger('golem_intro',17,11,{bounds:[13,5,22,11]})
+  .trigger('forge_entry',17,3,{label:'乘升降笼去熔炉大厅'});
+ d.npc('mara',12,31,{model:'forge_mara',name:'矿工领班 · 玛拉',face:.8});
+ for(const [type,x,z] of [
+  ['forgeminer',16,33],['forgeminer',18,33],['slagbeast',18,32],['boilermonk',19,30],
+  ['forgeminer',15,24],['forgeminer',16,22],['slagbeast',18,24],['slagbeast',20,22],['boilermonk',19,22],
+  ['forgeminer',28,23],['boilermonk',29,22],['slaggeneral',28,21],
+  ['forgeminer',11,20],['slagbeast',13,19],['boilermonk',12,18],['slaggeneral',11,16],
+  ['forgeminer',10,15],['slagbeast',12,14],['forgeminer',15,13],['boilermonk',17,12],
+ ])d.spawn(type,x,z,{level:20});
+ d.spawn('lavagolem',17,7,{level:21,tag:'lavagolem',asleep:true,face:0});
+ for(let z=5;z<=11;z++)d.deco(17,z,'forge_track');
+ for(let z=34;z<=38;z++)d.deco(17,z,'forge_track');
+ for(const [x,z] of [[10,31],[24,30],[12,22],[23,24],[9,16],[20,11],[22,7],[13,9],[20,39]])
+  d.deco(x,z,'forge_support').torch(x,z,'N',0xffa263);
+ d.deco(18,39,'forge_lift').deco(17,3,'forge_lift').deco(17,11,'forge_anvil',{oz:1.1})
+  .deco(13,30,'forge_valve',{ox:-1.2}).deco(23,24,'forge_valve',{oz:-1.35})
+  .deco(21,25,'forge_shift',{oz:-1.2}).deco(30,22,'forge_ledger',{oz:.9});
+ for(const [x,z] of [[21,29],[20,25],[27,21],[8,17],[16,6],[21,9],[14,38]])d.deco(x,z,'forge_cart');
+ for(const [x,z] of [[18,35],[17,34],[17,33],[16,31],[15,22],[13,18]])d.deco(x,z,'forge_grate');
+ for(const [x,z,rot] of [[13,37,1],[20,40,-1],[10,29,.5],[23,29,1.8],[12,26,2],[22,21,.5],[31,24,2.3],[8,14,-.4],[22,8,1.5],[13,6,3]])
+  d.deco(x,z,'forge_debris',{rot,collision:false});
+ d.chest(29,24,{gold:600,potions:['hp','mp','hp'],golden:true}).chest(20,6,{gold:380,potions:['hp','mp']});
+ return {id:'ironmine',episode:7,name:'黑铁矿道',sub:'回风巷 · 倒下的升降井',floor:'tile',audio:'forge_mine',def:d,
+  wallModel:'forge_cliff',surfaces:{floor:'mineStone',wall:'mineWall',top:'rockTop'},
+  mood:{bg:0x14191d,fog:.012,hemi:[0xa1b7cb,0x322620,1.9],key:[0xb5d2dd,1.85],exposure:1.22,playerLight:29}};
+}
+
+function smelter() {
+ const d=carve(35,36);
+ d.room(13,30,21,33).room(16,28,18,29).room(10,23,24,27)
+  .room(11,18,23,22).room(10,15,24,17).room(16,14,18,14)
+  .room(17,13,17,13).room(14,5,20,12).room(13,2,21,3);
+ d.start={x:17,z:32};
+ d.gate('forge_arena_gate',17,13);
+ d.trigger('forge_intro',17,32,{r:8}).trigger('forge_mine_return',15,32,{label:'返回黑铁矿道'})
+  .trigger('forge_ledger',21,16,{label:'调查铸钟账册'}).trigger('forge_ready',17,14,{label:'打开炉厅闸门'})
+  .trigger('forgeking_intro',17,10,{bounds:[14,5,20,12]})
+  .trigger('forge_valve_w',16,10,{manual:true,r:3.6,label:'西侧泄压手轮'}).trigger('forge_valve_e',18,10,{manual:true,r:3.6,label:'东侧泄压手轮'})
+  .trigger('forge_counter',17,5,{label:'取下钟舌 · 敲响反鸣'})
+  .trigger('forge_camp',19,32,{label:'返回营地'});
+ d.npc('forge_vera',15,31,{model:'vera',name:'拾钟人 · 薇拉',face:.7});
+ for(const [type,x,z] of [
+  ['forgeminer',16,28],['forgeminer',18,28],['slagbeast',16,25],['slaggeneral',18,25],['boilermonk',19,24],
+  ['forgeminer',12,24],['slagbeast',12,22],['boilermonk',12,20],['slaggeneral',14,20],
+  ['slagbeast',22,24],['forgeminer',22,22],['slaggeneral',21,21],['boilermonk',22,19],
+  ['forgeminer',16,19],['forgeminer',18,19],['boilermonk',17,18],['slaggeneral',17,17],
+ ])d.spawn(type,x,z,{level:21});
+ d.spawn('forgeking',17,8,{level:22,tag:'forgeking',asleep:true,face:0});
+ d.deco(17,4,'forge_furnace',{ox:-.8,oz:-.7}).deco(17,5,'forge_bell',{oz:-2.2}).deco(17,6,'forge_anvil',{oz:-1.05})
+  .deco(16,10,'forge_valve',{ox:-.75}).deco(18,10,'forge_valve',{ox:.75,rot:Math.PI})
+  .deco(21,16,'forge_ledger',{oz:-.75}).deco(17,32,'forge_lift');
+ for(let z=5;z<=12;z++){
+  d.deco(16,z,'forge_cool',{ox:-2}).deco(18,z,'forge_cool',{ox:2});
+  if(z>6){d.deco(14,z,'forge_channel',{ox:-1.25}).deco(20,z,'forge_channel',{ox:1.25});}
+ }
+ for(const [x,z] of [[14,6],[17,7],[20,7],[17,9],[14,10],[20,11],[17,12]])d.deco(x,z,'forge_grate');
+ for(const [x,z] of [[10,25],[24,25],[11,20],[23,20],[10,16],[24,16],[14,4],[20,4],[13,14],[21,14]])
+  d.deco(x,z,'forge_support').torch(x,z,'N',0xff8e46);
+ for(const [x,z] of [[13,25],[21,25],[12,18],[22,18],[14,33],[20,33]])d.deco(x,z,'forge_cart');
+ for(const [x,z] of [[14,27],[20,27],[13,22],[21,22],[17,16]])d.deco(x,z,'forge_grate');
+ d.deco(17,4,'forge_gantry',{oz:-1.05,collision:false});
+ d.deco(14,5,'forge_cistern',{ox:-.6,oz:-.85,rot:.15}).deco(20,6,'forge_cistern',{ox:.67,oz:.60,rot:-1.55});
+ d.deco(10,26,'forge_cistern',{ox:-.7,rot:Math.PI/2}).deco(24,16,'forge_cistern',{ox:.58,rot:-Math.PI/2});
+ for(const [x,z,rot] of [[10,23,.7],[24,26,2.1],[11,18,1.6],[23,18,-.7],[11,15,1.1],[23,16,2],[14,5,-.4],[20,5,1]])
+  d.deco(x,z,'forge_debris',{rot,collision:false});
+ d.chest(11,16,{gold:480,potions:['hp','hp','mp'],golden:true}).chest(20,31,{gold:200,potions:['hp','mp']});
+ return {id:'smelter',episode:7,name:'熔炉大厅',sub:'铸钟账册 · 熔焰之钟',floor:'tile',audio:'forge_hall',def:d,
+  wallModel:'forge_bulkhead',surfaces:{floor:'forgeStone',wall:'forgeWall',top:'rockTop'},
+  mood:{bg:0x1a1517,fog:.011,hemi:[0xb2c3d1,0x48302b,1.65],key:[0xffd3af,1.85],exposure:1.19,playerLight:28}};
+}
+
+export const LEVELS = { camp, crypt, forest, swamp, pass, fortress, saltflat, salttomb, harbor, wreck, frostpass, monastery, ironmine, smelter,
+  ...Object.fromEntries(Object.entries({...moonMaps,...finaleMaps}).map(([id,build])=>[id,()=>build(carve)])),
+};

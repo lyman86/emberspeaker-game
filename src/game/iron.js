@@ -1,4 +1,5 @@
-import {bossAttack} from './combat.js';
+import {bossTell,stopBossVoice} from './boss-sounds.js';
+import {advanceBossCast,aimBossCast,bossAttack,bossHasSight,BOSS_RUSH_ANGLE,lockBossRush,releaseBossRush} from './combat.js';
 import * as T from 'three';
 import {inLane,inSector} from './stag.js';
 import {stagTelegraph} from './stag-vfx.js';
@@ -20,10 +21,10 @@ export function ironPoise(e,value){
  const s=e.iron,c=s?.cast;if(!c||!['guard','verdict'].includes(c.kind)||c.t>=c.windup)return;
  s.poise=Math.min(1,(s.poise??0)+value);
  if(s.poise<1)return;
- for(const w of c.warnings)w.stop();s.cast=null;s.rest=2.5;s.exposed=3.2;s.poise=0;e.intent='盾势已破 · 反击伤害 +25%';e.play('Hit_A',{once:true,restart:true});e.game.audio.play('shatter',e.pos,.7);e.game.ui.toast('破盾成功 · 趁机反击');
+ for(const w of c.warnings)w.stop();stopBossVoice(e);s.cast=null;s.rest=2.5;s.exposed=3.2;s.poise=0;e.intent='盾势已破 · 反击伤害 +25%';e.play('Hit_A',{once:true,restart:true});e.game.audio.play('shatter',e.pos,.7);e.game.ui.toast('破盾成功 · 趁机反击');
  if(e.game.player.has?.('siegebreaker'))e.game.player.buff('siegebreaker',5,{});
 }
-function hit(e,a,damage){if(e.game.cinematic||!a.alive||a.invuln>0||a.buffs?.divineWings)return;a.hurt(damage*(hasStandard(e)?1.25:1)*(a===e.game.player?1:.65),e.pos,bossAttack(e));}
+function hit(e,a,damage,guardBreak=false){if(e.game.cinematic||!a.alive||a.invuln>0||a.buffs?.divineWings)return;a.hurt(damage*(hasStandard(e)?1.25:1)*(a===e.game.player?1:.65),e.pos,bossAttack(e,'heavy',guardBreak));}
 function slash(g,c){
  // Layered steel arcs and sparks share the same directional footprint as the sword sweep.
  const root=new T.Group();root.position.copy(c.origin);root.rotation.y=Math.atan2(c.dir.x,c.dir.z);const geos=[],mats=[],arcs=[];
@@ -44,16 +45,25 @@ function fireLine(g,lane,width){
 }
 function cast(e,kind){
  const g=e.game,s=e.iron,origin=e.pos.clone(),dir=g.player.pos.clone().sub(origin).setY(0).normalize();if(!dir.lengthSq())dir.set(0,0,1);
- const c={kind,origin,dir,t:0,windup:{guard:1.5,cut:.85,lunge:1.1,volley:1.2,verdict:1.5}[kind],active:kind==='lunge'?.7:kind==='verdict'?.9:.28,recover:kind==='guard'?1:1.1,hit:new Set(),warnings:[],radius:7,angle:Math.PI*.9,width:3.7};
- c.end=g.level.displacement(origin,origin.clone().addScaledVector(dir,kind==='lunge'?23:32),e.radius);c.length=origin.distanceTo(c.end);
- c.lanes=(kind==='verdict'?[-8,0,8]:[0]).map(offset=>{const at=origin.clone().add(V(dir.z*offset,-dir.x*offset));return {origin:at,dir:dir.clone(),length:at.distanceTo(g.level.displacement(at,at.clone().addScaledVector(dir,32),.2))};});
- if(kind==='volley'){
-  const n=g.story?.third?.ballista?3:s.phase===3?7:5;
-  c.lanes=Array.from({length:n},(_,i)=>({origin,dir:dir.clone().applyAxisAngle(UP,(i-(n-1)/2)*.2),length:32}));
- }
- if(kind==='cut'||kind==='guard')c.warnings.push(stagTelegraph(g,{kind:'cleave',origin,dir,radius:c.radius,angle:c.angle,duration:c.windup}));
- else for(const lane of c.lanes)c.warnings.push(stagTelegraph(g,{kind:'charge',...lane,width:kind==='volley'?.8:c.width,length:kind==='lunge'?c.length:lane.length,duration:c.windup}));
- s.cast=c;s.poise=0;e.state='attack';e.facing=Math.atan2(dir.x,dir.z);e.intent={guard:'举盾反击 · 绕背 / 控制破盾',cut:'断军横斩 · 绕到身后',lunge:'王剑突进 · 横向闪避',volley:'王庭齐射 · 穿过箭隙',verdict:'铁律裁决 · 站入三道火线的空隙'}[kind];e.playTimed?.(kind==='guard'?'Taunt':'attack',c.windup,{restart:true});g.audio.play(kind==='guard'?'warcry':'swing',origin,.65);
+ const c={kind,origin,dir,t:0,phase:s.phase,windup:{guard:1.32,cut:.84,lunge:1.06,volley:1.10,verdict:1.42}[kind],active:kind==='lunge'?.7:kind==='verdict'?.9:.28,recover:kind==='guard'?.72:.87,hit:new Set(),warnings:[],radius:7,angle:Math.PI*.9,width:3.7};
+ const mark=duration=>{
+  if(kind==='cut'){
+   c.radius=6.1;c.angle=BOSS_RUSH_ANGLE;
+   lockBossRush(e,c,duration);
+   c.warnings.push(stagTelegraph(g,{kind:'cleave',origin:c.landing,dir,radius:c.radius,angle:c.angle,duration}));
+   return;
+  }
+  c.end=g.level.displacement(origin,origin.clone().addScaledVector(dir,kind==='lunge'?23:32),e.radius);c.length=origin.distanceTo(c.end);
+  c.lanes=(kind==='verdict'?[-8,0,8]:[0]).map(offset=>{const at=origin.clone().add(V(dir.z*offset,-dir.x*offset));return {origin:at,dir:dir.clone(),length:at.distanceTo(g.level.displacement(at,at.clone().addScaledVector(dir,32),.2))};});
+  if(kind==='volley'){
+   const n=g.story?.third?.ballista?3:c.phase===3?7:5;
+   c.lanes=Array.from({length:n},(_,i)=>({origin,dir:dir.clone().applyAxisAngle(UP,(i-(n-1)/2)*.2),length:32}));
+  }
+  if(kind==='guard')c.warnings.push(stagTelegraph(g,{kind:'cleave',origin,dir,radius:c.radius,angle:c.angle,duration}));
+  else for(const lane of c.lanes)c.warnings.push(stagTelegraph(g,{kind:'charge',...lane,width:kind==='volley'?.8:c.width,length:kind==='lunge'?c.length:lane.length,duration}));
+ };
+ aimBossCast(c,{guard:.74,cut:.66,lunge:.72,volley:.74,verdict:.86}[kind],mark);
+ s.cast=c;s.poise=0;e.state='attack';e.facing=Math.atan2(dir.x,dir.z);e.intent={guard:'举盾反击 · 绕背 / 控制破盾',cut:'追身断军斩 · 破盾 · 落点锁定后横闪',lunge:'王剑突进 · 横向闪避',volley:'王庭齐射 · 穿过箭隙',verdict:'铁律裁决 · 站入三道火线的空隙'}[kind];e.playTimed?.(kind==='guard'?'Taunt':'attack',c.windup,{restart:true});bossTell(e,kind,kind==='guard'?'warcry':'swing',.65);
 }
 function boss(e,dt){
  const g=e.game;if(e.asleep||g.cinematic||!g.player.alive)return true;
@@ -62,12 +72,12 @@ function boss(e,dt){
  if(phase>s.phase){s.phase=phase;e.phase=phase;s.rally=true;g.ui.toast(phase===2?'王令 · 血旗不倒':'终令 · 铁律裁决');g.audio.play('warcry',e.pos,.9);}
  const c=s.cast;
  if(c){
-  c.t+=dt;e.facing=Math.atan2(c.dir.x,c.dir.z);
+  advanceBossCast(e,c,dt);e.facing=Math.atan2(c.dir.x,c.dir.z);
   if(c.t<c.windup)return true;
   const t=c.t-c.windup;
-  if(!c.fired){c.fired=true;for(const w of c.warnings)w.stop();
+  if(!c.fired){c.fired=true;releaseBossRush(e,c);for(const w of c.warnings)w.stop();
    if(['cut','guard'].includes(c.kind))slash(g,c);
-   if(c.kind==='volley')for(const lane of c.lanes)e._fire(55*(1+.1*(s.phase-1)),lane.dir.clone());
+   if(c.kind==='volley')for(const lane of c.lanes)e._fire(55*(1+.1*(c.phase-1)),lane.dir.clone());
    if(c.kind==='verdict')for(const lane of c.lanes)fireLine(g,lane,c.width);
    g.audio.play(c.kind==='verdict'?'fireball':'e_hit',e.pos,.8);g.gfx.addShake(.3);
   }
@@ -75,22 +85,22 @@ function boss(e,dt){
    if(c.kind==='lunge'){const next=c.origin.clone().lerp(c.end,Math.min(1,t/c.active)),before=e.pos.clone();g.level.move(e.pos,next.x-e.pos.x,next.z-e.pos.z,e.radius);const d=e.pos.clone().sub(before),length=d.length();if(length)d.normalize();for(const a of actors(e))if(!c.hit.has(a)&&((length>0&&inLane(before,d,a.pos,length,c.width))||a.pos.distanceTo(e.pos)<2)){hit(e,a,92);c.hit.add(a);}}
    else if(c.kind!=='volley')for(const a of actors(e)){
     if(c.hit.has(a))continue;const inside=c.kind==='verdict'?c.lanes.some(l=>inLane(l.origin,l.dir,a.pos,l.length,c.width)):inSector(c.origin,c.dir,a.pos,c.radius,c.angle);
-    if(inside){hit(e,a,(c.kind==='verdict'?105:72)*(1+.12*(s.phase-1)));c.hit.add(a);}
+    if(inside&&bossHasSight(e,c.origin,a.pos)){hit(e,a,(c.kind==='verdict'?105:72)*(1+.12*(c.phase-1)),c.kind==='cut');c.hit.add(a);}
    }
   }
   if(t>c.active&&!c.recovering){c.recovering=true;s.exposed=c.recover;e.intent='收剑破绽 · 伤害提高 25%';e.play('Idle');}
-  if(t>=c.active+c.recover){s.cast=null;s.rest=s.phase===3?.55:1.1;e.state='chase';}
+  if(t>=c.active+c.recover){s.cast=null;s.rest=s.phase===3?.29:.48;e.state='chase';}
   return true;
  }
  if(s.rally){
   s.rally=false;const alive=g.enemies.filter(o=>o.alive&&o.type==='warbanner').length;
   for(let i=alive;i<Math.min(2,s.phase-1);i++){const q=g.level.nearestFree(e.home.x+(i?8:-8),e.home.z+8,.8);if(q)g.spawnEnemy('warbanner',q.x,q.z,{tag:'summon',level:13});}
-  s.rest=1.7;
+  s.rest=1;
  }
  s.rest-=dt;const distance=g.player.pos.distanceTo(e.pos);
- if(s.rest>0){if(distance>5){e._walk(g.player.pos.x,g.player.pos.z,dt,e.T.speed*(e.slow>0?.65:1));e.locomote('Running_A',e.T.speed);}else{e.face(g.player.pos.x,g.player.pos.z);e.play('Idle');}return true;}
+ if(s.rest>0||distance>(e.type==='blackknight'?22:30)||!bossHasSight(e,e.pos,g.player.pos)){if(distance>5||!bossHasSight(e,e.pos,g.player.pos)){e._walk(g.player.pos.x,g.player.pos.z,dt,e.T.speed*(e.slow>0?.65:1));e.locomote('Running_A',e.T.speed);}else{e.face(g.player.pos.x,g.player.pos.z);e.play('Idle');}return true;}
  const rotation=e.type==='blackknight'?['guard','cut','lunge']:s.phase===1?['guard','cut','lunge','volley']:s.phase===2?['volley','guard','lunge','cut']:['verdict','cut','volley','guard','lunge'];
- let kind=rotation[s.index++%rotation.length];if(kind==='cut'&&distance>11)kind='lunge';cast(e,kind);return true;
+ let kind=rotation[s.index++%rotation.length];if(kind==='guard'&&distance>7)kind='lunge';if(kind==='lunge'&&distance>22&&e.type==='ironking')kind='volley';cast(e,kind);return true;
 }
 export function ironUpdate(e,dt,dist){
  if(e.T.episode!==3)return false;

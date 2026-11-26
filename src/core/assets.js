@@ -5,12 +5,7 @@ import { PROFILES, MX_ANIM_REF_HIPS, MX_WORLD_SCALE } from '../game/models.js';
 
 const BASE = import.meta.env.BASE_URL + 'assets/';
 
-export const WEAPONS = ['Skeleton_Arrow'];
-/** Photo-scanned props from Poly Haven (CC0), real-world metres. */
-export const PH_PROPS = ['stone_fire_pit', 'wine_barrel_01', 'wooden_barrels_01', 'wooden_crate_01', 'wooden_crate_02', 'treasure_chest', 'WoodenTable_01',
-  'wooden_stool_01', 'dead_tree_trunk', 'dead_tree_trunk_02', 'tree_stump_01', 'boulder_01', 'rock_moss_set_01', 'large_iron_gate', 'large_castle_door',
-  'ornate_war_hammer', 'kite_shield', 'gothic_statue', 'wooden_candlestick', 'vintage_oil_lamp', 'GothicCabinet_01', 'wooden_lantern_01', 'wooden_bucket_01'];
-export const PROPS = ['torch_mounted', 'banner_patternA_red', 'banner_shield_red', 'bed_floor', 'coin_stack_small'];
+const FORGE_ACTORS = new Set(['mx:forgeking','mx:lavagolem','mx:forgeminer','mx:slagbeast','mx:boilermonk','mx:slaggeneral','mx:forge_mara']);
 
 export class Assets {
   constructor() {
@@ -25,15 +20,16 @@ export class Assets {
     await Promise.all(
       jobs.map(async (name) => {
         if (!this.pending.has(name)) this.pending.set(name, (async () => {
-        const url = name.startsWith('mx:') ? 'mx/'+name.slice(3)+'.glb' : name.startsWith('ph:') ? 'ph/'+name.slice(3)+'.glb' : WEAPONS.includes(name) ? 'weapons/'+name+'.gltf' : 'props/'+name+'.glb';
-        const g = await this.loader.loadAsync(BASE + url);
+        const url = name.startsWith('mx:') ? 'mx/'+name.slice(3)+'.glb' : name.startsWith('ph:') ? 'ph/'+name.slice(3)+'.glb' : name==='Skeleton_Arrow' ? 'weapons/'+name+'.gltf' : 'props/'+name+'.glb';
+        const forgeActor = FORGE_ACTORS.has(name), forgeArt = forgeActor || name.startsWith('forge_');
+        const g = await this.loader.loadAsync(BASE + url + (forgeActor ? '?v=forge3' : forgeArt ? '?v=forge2' : ''));
         const mx = name.startsWith('mx:') || name.startsWith('ph:');
         g.scene.traverse((o) => {
           if (o.isMesh) {
             o.castShadow = true;
-            o.receiveShadow = !mx;
+            o.receiveShadow = !mx || forgeArt;
             if (o.material) {
-              const authored=['mx:snowbeast','mx:winter_abbess','mx:salt_sovereign'].includes(name);
+              const authored=forgeArt || /^(moon_|mx:(moon|oathroland|atila))/.test(name) || ['mx:snowbeast','mx:salt_sovereign'].includes(name) || name.startsWith('sanctum_');
               if(!authored)o.material.metalness = Math.min(o.material.metalness ?? 0, mx ? 0.05 : 0.1);
               o.material.roughness = Math.max(o.material.roughness ?? 1, authored ? 0.22 : mx ? 0.62 : 0.75);
             }

@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { stagUpdate } from './stag.js';
-import { shoot } from './skills.js';
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 export function poisonPool(g,at,r=3,duration=5,damage=10) {
   const c=at.clone();let t=0,tick=0;

@@ -1,5 +1,5 @@
-import {bossSound} from './boss-sounds.js';
-import {bossAttack} from './combat.js';
+import {bossSound,stopBossVoice} from './boss-sounds.js';
+import {advanceBossCast,aimBossCast,bossAttack,bossHasSight} from './combat.js';
 import * as T from 'three';
 import {inLane,inSector} from './stag.js';
 import {stagTelegraph} from './stag-vfx.js';
@@ -22,18 +22,18 @@ export function saltDamage(e,amount,opts,g){
 export function saltPoise(e,value){
  const s=e.salt,c=s?.cast;if(!c||!['crown','fault'].includes(c.kind)||c.t>=c.windup)return;
  s.poise=Math.min(1,(s.poise??0)+value);if(s.poise<1)return;
- for(const w of c.warnings)w.stop();s.cast=null;s.rest=2.5;s.exposed=3;s.poise=0;e.intent='盐冠失衡 · 反击伤害 +30%';e.game.audio.play('shatter',e.pos);e.game.ui.toast('封尸被打断 · 抓住反击窗口');
+ for(const w of c.warnings)w.stop();stopBossVoice(e);s.cast=null;s.rest=2.5;s.exposed=3;s.poise=0;e.intent='盐冠失衡 · 反击伤害 +30%';e.game.audio.play('shatter',e.pos);e.game.ui.toast('封尸被打断 · 抓住反击窗口');
 }
-function hurt(e,a,damage,storm=false,kind='heavy'){
+function hurt(e,a,damage,storm=false,kind='heavy',guardBreak=false){
  const g=e.game;if(g.cinematic||!a.alive||a.invuln>0||a.buffs?.divineWings)return;
  const shelter=storm&&g.story?.fourth?.shelter? .75:1;
  const mantle=storm&&a.has?.('saltmantle')? .65:1;
- a.hurt(damage*shelter*mantle*(a===g.player?1:.6),e.pos,{...bossAttack(e,storm?'hazard':kind),scale:shelter*mantle,erosion:storm&&e.type==='saltqueen'});
+ a.hurt(damage*shelter*mantle*(a===g.player?1:.6),e.pos,{...bossAttack(e,storm?'hazard':kind,guardBreak),scale:shelter*mantle,erosion:storm&&e.type==='saltqueen'});
 }
 function spikes(g,p,r=3){saltEruption(g,p,r);}
 function shard(e,dir,damage){
  const g=e.game,from=e.pos.clone().setY(1.9);
- shoot(g,{team:'enemy',mesh:saltShard(g),ribbonWidth:.16,ribbonColor:[.8,1.5,1.6],pos:from,vel:dir.clone().multiplyScalar(18),pal:'ice',size:.27,r:.45,life:3,light:25,onHit:(a,p)=>{g.fx.spark(p,'ice',8);if(a)hurt(e,a,damage,false,'projectile');}});
+ shoot(g,{team:'enemy',mesh:saltShard(g),ribbonWidth:.16,ribbonColor:[.8,1.5,1.6],pos:from,vel:dir.clone().multiplyScalar(22),pal:'ice',size:.27,r:.45,life:32/22,light:25,onHit:(a,p)=>{g.fx.spark(p,'ice',8);if(a)hurt(e,a,damage,false,'projectile');}});
 }
 function makeSeals(e,n){
  const g=e.game,alive=g.enemies.filter(o=>o.alive&&o.type==='saltseal'&&o.pos.distanceTo(e.pos)<38).length;
@@ -44,26 +44,33 @@ function makeSeals(e,n){
 }
 function cast(e,kind){
  const g=e.game,s=e.salt,origin=e.pos.clone(),dir=g.player.pos.clone().sub(origin).setY(0).normalize();if(!dir.lengthSq())dir.set(0,0,1);
- const c={kind,origin,dir,t:0,windup:{fan:1,fault:1.25,storm:2,crown:1.6,prism:1.5}[kind],active:kind==='storm'?4.5:kind==='prism'?1.4:.35,recover:kind==='storm'?1.8:1.1,warnings:[],hit:new Set(),tick:0};
- if(kind==='fault'){
-  const at=g.player.pos.clone(),side=V(dir.z,-dir.x);c.points=[-5,0,5].map(n=>at.clone().addScaledVector(side,n));
-  for(const point of c.points)c.warnings.push(stagTelegraph(g,{kind:'disc',origin:point,radius:3,duration:c.windup}));
- } else if(kind==='storm'){
-  const spots=e.type==='saltqueen'?[[13,11],[29,11],[21,16]]:[[15,28],[27,28]];
-  const at=g.player.pos,choices=spots.map(([x,z])=>g.level.center(x,z));
-  for(let i=0;i<8;i++){const a=i*Math.PI/4;const q=g.level.nearestFree(at.x+Math.sin(a)*8.5,at.z+Math.cos(a)*8.5,.8);if(q)choices.push(V(q.x,q.z));}
-  const legal=choices.filter(p=>{const distance=p.distanceTo(at);if(distance<7||distance>11||g.level.blocked(p.x,p.z,.8)||s.lastSafe?.distanceTo(p)<5)return false;
-   const path=g.level.findPath?.(at.x,at.z,p.x,p.z);if(!path)return true;if(!path.length)return false;let from=at,total=0;for(const step of path){total+=Math.hypot(step.x-from.x,step.z-from.z);from=step;}return total<=12;
-  });
-  // Pick a reachable side shelter, not a safe circle centred on a stationary player.
-  c.safe=(legal[s.index%Math.max(1,legal.length)]??at).clone();s.lastSafe=c.safe.clone();
-  saltStorm(g,c,c.windup+c.active);g.ui.toast('盐沙风暴 · 青环避风 · 盐蚀加重风暴伤害并抑制治疗');
- } else if(kind==='prism'){
-  c.lanes=Array.from({length:6},(_,i)=>({origin,dir:dir.clone().applyAxisAngle(UP,i*Math.PI/3),length:40}));
-  for(const lane of c.lanes)c.warnings.push(stagTelegraph(g,{kind:'charge',...lane,width:2.8,duration:c.windup}));
- } else c.warnings.push(stagTelegraph(g,{kind:kind==='crown'?'disc':'cleave',origin,dir,radius:kind==='crown'?8:16,angle:Math.PI*.7,duration:c.windup}));
+ const c={kind,origin,dir,t:0,phase:s.phase,windup:{fan:.96,fault:1.19,storm:2,crown:1.5,prism:1.42}[kind],active:kind==='storm'?4.5:kind==='prism'?1.4:.35,recover:kind==='storm'?1.25:.76,warnings:[],hit:new Set(),tick:0};
+ const mark=duration=>{
+  if(kind==='fault'){
+   const at=g.player.pos.clone(),side=V(dir.z,-dir.x);c.points=[-5,0,5].map(n=>at.clone().addScaledVector(side,n));
+   for(const point of c.points)c.warnings.push(stagTelegraph(g,{kind:'disc',origin:point,radius:3,duration}));
+  } else if(kind==='storm'){
+   const spots=e.type==='saltqueen'?[[13,11],[29,11],[21,16]]:[[15,28],[27,28]];
+   const at=g.player.pos,choices=spots.map(([x,z])=>g.level.center(x,z));
+   for(let i=0;i<8;i++){const a=i*Math.PI/4;const q=g.level.nearestFree(at.x+Math.sin(a)*8.5,at.z+Math.cos(a)*8.5,.8);if(q)choices.push(V(q.x,q.z));}
+   const legal=choices.filter(p=>{const distance=p.distanceTo(at);if(distance<7||distance>11||g.level.blocked(p.x,p.z,.8)||s.lastSafe?.distanceTo(p)<5)return false;
+    const path=g.level.findPath?.(at.x,at.z,p.x,p.z);if(!path)return true;if(!path.length)return false;let from=at,total=0;for(const step of path){total+=Math.hypot(step.x-from.x,step.z-from.z);from=step;}return total<=12;
+   });
+   // Pick a reachable side shelter, not a safe circle centred on a stationary player.
+   c.safe=(legal[s.index%Math.max(1,legal.length)]??at).clone();s.lastSafe=c.safe.clone();
+   saltStorm(g,c,c.windup+c.active);g.ui.toast('盐沙风暴 · 青环避风 · 盐蚀加重风暴伤害并抑制治疗');
+  } else if(kind==='prism'){
+   c.lanes=Array.from({length:6},(_,i)=>({origin,dir:dir.clone().applyAxisAngle(UP,i*Math.PI/3),length:40}));
+   for(const lane of c.lanes)c.warnings.push(stagTelegraph(g,{kind:'charge',...lane,width:2.8,duration}));
+  }else if(kind==='fan'){
+   c.lanes=Array.from({length:5},(_,i)=>{const heading=dir.clone().applyAxisAngle(UP,(i-2)*.21);
+    return {origin,dir:heading,length:origin.distanceTo(g.level.displacement(origin,origin.clone().addScaledVector(heading,32),.2))};});
+   for(const l of c.lanes)if(l.length>.1)c.warnings.push(stagTelegraph(g,{kind:'charge',...l,width:1.6,duration}));
+  }else c.warnings.push(stagTelegraph(g,{kind:'disc',origin,radius:8,duration}));
+ };
+ aimBossCast(c,{fan:.72,fault:.87,storm:c.windup,crown:c.windup,prism:.88}[kind],mark);
  s.cast=c;s.poise=0;saltCasting(g,e,c);e.facing=Math.atan2(dir.x,dir.z);e.playTimed?.(kind==='fan'?'attack':'Spellcast_Raise',c.windup,{restart:true});
- e.intent={fan:'晶刃扇射 · 从弹道空隙穿过',fault:'盐棱断层 · 离开三处预警圆',storm:'盐沙风暴 · 青色圆环内安全',crown:'凝结盐冠 · 控制打断 / 破坏盐晶',prism:'六棱裁决 · 躲到射线之间'}[kind];bossSound(e,kind,false,kind==='storm'?'raise':'e_spikes');
+ e.intent={fan:'晶刃扇射 · 从弹道空隙穿过',fault:'盐棱断层 · 破盾 · 离开三处预警圆',storm:'盐沙风暴 · 青色圆环内安全',crown:'凝结盐冠 · 控制打断 / 破坏盐晶',prism:'六棱裁决 · 躲到射线之间'}[kind];bossSound(e,kind,false,kind==='storm'?'raise':'e_spikes');
 }
 function chief(e,dt){
  const g=e.game;if(e.asleep||g.cinematic||!g.player.alive)return true;
@@ -73,27 +80,27 @@ function chief(e,dt){
  if(phase>s.phase){s.phase=phase;s.rally=true;g.ui.toast(phase===2?'盐后易冠 · 共鸣盐晶降临':'荒原终令 · 六棱裁决');g.audio.play('roar',e.pos,.6);}e.phase=s.phase;
  const c=s.cast;
  if(c){
-  c.t+=dt;if(c.t<c.windup)return true;const t=c.t-c.windup;
+  advanceBossCast(e,c,dt);if(c.t<c.windup)return true;const t=c.t-c.windup;
   if(!c.fired){c.fired=true;bossSound(e,c.kind,true,'shatter');for(const w of c.warnings)w.stop();g.gfx.addShake(.25);
    if(c.kind==='fault')for(const p of c.points)spikes(g,p);
-   if(c.kind==='fan')for(let i=-2;i<=2;i++)shard(e,c.dir.clone().applyAxisAngle(UP,i*.21),e.type==='saltqueen'?83:65);
+   if(c.kind==='fan')for(const l of c.lanes)if(l.length>.1)shard(e,l.dir,e.type==='saltqueen'?83:65);
    if(c.kind==='crown')makeSeals(e,e.type==='saltqueen'?3:2);
    if(c.kind==='prism')saltPrism(g,c);
   }
   if(t<=c.active){
    if(c.kind==='storm'){
-    c.tick-=dt;if(c.tick<=0){c.tick=.75;for(const a of targets(e))if(a.pos.distanceTo(c.safe)>5.5)hurt(e,a,s.phase===3?84:70,true);g.smoke?.emit({pos:{x:c.origin.x,y:1,z:c.origin.z},count:g.low?2:5,radius:22,speed:[3,7],life:[.5,1.3],size:[3,6],c0:[.65,.58,.4],c1:[.24,.25,.24],alpha:.15,tex:'smoke'});}
-   } else if(['fault','prism'].includes(c.kind))for(const a of targets(e)){
-    const inside=c.kind==='fault'?c.points.some(p=>p.distanceTo(a.pos)<3+a.radius*.3):c.lanes.some(l=>inLane(l.origin,l.dir,a.pos,l.length,2.8));
-    if(inside&&!c.hit.has(a)){hurt(e,a,c.kind==='prism'?138:112);c.hit.add(a);}
+    c.tick-=dt;if(c.tick<=0){c.tick=.75;for(const a of targets(e))if(a.pos.distanceTo(c.safe)>5.5)hurt(e,a,c.phase===3?84:70,true);g.smoke?.emit({pos:{x:c.origin.x,y:1,z:c.origin.z},count:g.low?2:5,radius:22,speed:[3,7],life:[.5,1.3],size:[3,6],c0:[.65,.58,.4],c1:[.24,.25,.24],alpha:.15,tex:'smoke'});}
+   } else if(['fault','prism','crown'].includes(c.kind))for(const a of targets(e)){
+    const inside=c.kind==='fault'?c.points.some(p=>p.distanceTo(a.pos)<3+a.radius*.3&&bossHasSight(e,p,a.pos)):c.kind==='crown'?a.pos.distanceTo(c.origin)<8:c.lanes.some(l=>inLane(l.origin,l.dir,a.pos,l.length,2.8));
+    if(inside&&!c.hit.has(a)&&(c.kind==='fault'||bossHasSight(e,c.origin,a.pos))){hurt(e,a,c.kind==='prism'?138:112,false,'heavy',c.kind==='fault');c.hit.add(a);}
    }
   }
   if(t>=c.active&&!c.recovering){c.recovering=true;if(!shielded)s.exposed=Math.max(s.exposed,c.recover);e.intent=shielded?'盐晶护壳 · 先破晶':'盐冠破绽 · 反击伤害 +30%';e.play('Idle');}
-  if(t>=c.active+c.recover){s.cast=null;s.rest=s.phase===3?.65:1.2;}
+  if(t>=c.active+c.recover){s.cast=null;s.rest=s.phase===3?.34:.56;}
   return true;
  }
- if(s.rally){s.rally=false;makeSeals(e,s.phase===3?3:2);const alive=g.enemies.filter(o=>o.alive&&o.tag==='summon'&&o.type==='saltdead').length;for(let i=alive;i<2;i++){const p=g.level.nearestFree(e.home.x+(i?7:-7),e.home.z+9,.8);if(p)g.spawnEnemy('saltdead',p.x,p.z,{tag:'summon',level:e.level});}s.rest=1.6;}
- s.rest-=dt;if(s.rest>0){if(g.player.pos.distanceTo(e.pos)>11.5){e._walk(g.player.pos.x,g.player.pos.z,dt,e.T.speed);e.locomote('Running_A',e.T.speed);}else{e.face(g.player.pos.x,g.player.pos.z);e.play('Idle');}return true;}
+ if(s.rally){s.rally=false;makeSeals(e,s.phase===3?3:2);const alive=g.enemies.filter(o=>o.alive&&o.tag==='summon'&&o.type==='saltdead').length;for(let i=alive;i<2;i++){const p=g.level.nearestFree(e.home.x+(i?7:-7),e.home.z+9,.8);if(p)g.spawnEnemy('saltdead',p.x,p.z,{tag:'summon',level:e.level});}s.rest=.92;}
+ s.rest-=dt;if(s.rest>0||g.player.pos.distanceTo(e.pos)>29||!bossHasSight(e,e.pos,g.player.pos)){if(g.player.pos.distanceTo(e.pos)>11.5||!bossHasSight(e,e.pos,g.player.pos)){e._walk(g.player.pos.x,g.player.pos.z,dt,e.T.speed);e.locomote('Running_A',e.T.speed);}else{e.face(g.player.pos.x,g.player.pos.z);e.play('Idle');}return true;}
  const rotation=e.type==='saltpriest'?['fault','fan','crown','fault']:s.phase===1?['fan','fault','storm','fault']:s.phase===2?['crown','fault','storm','fan','fault']:['prism','storm','fault','fan','fault'];
  cast(e,rotation[s.index++%rotation.length]);return true;
 }

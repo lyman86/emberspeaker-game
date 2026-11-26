@@ -1,4 +1,7 @@
-import {SALT_BOSS_SOUNDS,ABBESS_SOUNDS} from '../game/boss-sounds.js';
+import { FINALE_STYLE, FINALE_MOVES, finaleMoveCue } from '../game/finale-data.js';
+import { MOON_FOLEY } from '../game/moon.js';
+import { FORGE_MINE_SOUNDS,FORGE_HALL_SOUNDS,FORGE_SHARED_SOUNDS } from '../game/forge.js';
+import {SALT_BOSS_SOUNDS,ABBESS_SOUNDS,ABBESS_FOLEY,bossVoiceKeys} from '../game/boss-sounds.js';
 /**
  * Sound: recorded files listed in public/audio/manifest.json are used when present
  * (several variants per effect, picked at random with slight pitch variation); anything
@@ -6,7 +9,7 @@ import {SALT_BOSS_SOUNDS,ABBESS_SOUNDS} from '../game/boss-sounds.js';
  * Ambience loops (amb_*) and music tracks (mus_*) from the manifest replace the
  * synthesized wind and generative score.
  */
-const WINTER_SOUNDS=['w_wind','w_ice','w_crack','w_chant','w_yeti','w_snow',...ABBESS_SOUNDS];
+const WINTER_SOUNDS=['w_wind','w_ice','w_crack','w_chant','w_yeti','w_snow',...ABBESS_SOUNDS,...ABBESS_FOLEY];
 const HARBOR_SOUNDS=['h_surge','h_chain','h_lure','h_plank','h_roar','h_impact','h_doom'];
 const NOTE = (n) => 440 * Math.pow(2, (n - 69) / 12);
 
@@ -14,6 +17,7 @@ export class GameAudio {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this.inactive = false;
     this.listener = { x: 0, z: 0 };
     this.mood = 'none';
     this.overrides = {};
@@ -42,9 +46,10 @@ export class GameAudio {
     this.reverb.connect(this.revGain).connect(this.master);
     // music runs through a filter that opens up when fighting starts
     this.musicFilter = ctx.createBiquadFilter(); this.musicFilter.type = 'lowpass'; this.musicFilter.frequency.value = 2400; this.musicFilter.Q.value = 0.5;
-    this.music.disconnect(); this.music.connect(this.musicFilter).connect(this.master);
+    this.speechDuck = ctx.createGain(); this.speechDuck.connect(this.master);
+    this.music.disconnect(); this.music.connect(this.musicFilter).connect(this.speechDuck);
     this.duck = ctx.createGain(); this.duck.gain.value = 1;
-    this.amb.disconnect(); this.amb.connect(this.duck).connect(this.master);
+    this.amb.disconnect(); this.amb.connect(this.duck).connect(this.speechDuck);
     this.intensity = 0;
     // 3D listener: the camera looks toward −x−z, so world positions are rotated into a listener frame in play()
     const L = ctx.listener;
@@ -55,13 +60,20 @@ export class GameAudio {
     this._musicTimer = setInterval(() => this._tickMusic(), 120);
     this._bar = 0; this._nextBar = ctx.currentTime + 0.3; this._beat = 0; this._nextBeat = ctx.currentTime + 0.3;
     this.loadOverrides();
+    if (this.inactive) ctx.suspend().catch(() => {});
+  }
+
+  setInactive(inactive) {
+    if (inactive === this.inactive) return;
+    this.inactive = inactive;
+    if (this.ctx) (inactive ? this.ctx.suspend() : this.ctx.resume()).catch(() => {});
   }
 
   /** Recorded sounds: manifest = { sfx: { name: { files: [...], gain } }, amb: {...}, music: {...} } */
   async loadOverrides() {
     this.loops ??= {};this.pending ??= new Map();
     this._manifestPromise ??= (async()=>{
-      try {const r=await fetch(import.meta.env.BASE_URL+'audio/manifest.json');if(r.ok)this.manifest=await r.json();}
+      try {const r=await fetch(import.meta.env.BASE_URL+'audio/manifest.json',{cache:'no-cache'});if(r.ok)this.manifest=await r.json();}
       catch(err){console.warn('Audio manifest unavailable; using synthesized audio.',err);}
       return this.manifest??{};
     })();
@@ -76,7 +88,11 @@ export class GameAudio {
     if(!this.pending.has(key))this.pending.set(key,(async()=>{
       try {
         const bufs=await Promise.all(e.files.map(f=>this._file(f)));
+        if(name.startsWith('bv_')&&!this.bossVoices?.has(name))return;
         if(SALT_BOSS_SOUNDS.includes(name)&&this.episode!==4)return;
+        if(name.startsWith('fg_')&&!this.forgeSounds?.includes(name))return;
+        if(name.startsWith('ms_')&&!this.moonSounds?.includes(name))return;
+        if(name.startsWith('fa_')&&!this.finaleSounds?.includes(name))return;
         if(HARBOR_SOUNDS.includes(name)&&this.episode!==5||WINTER_SOUNDS.includes(name)&&this.episode!==6)return;
         if(!name.startsWith('e_')||!['e_villager','e_goblin','e_wolf','e_witch','e_butcher','e_poison','e_roots'].includes(name)||this.episode===2)
           this.overrides[name]={bufs,gain:e.gain??1,wet:e.wet??.2,pitch:e.pitch??.06};
@@ -104,14 +120,28 @@ export class GameAudio {
     for(const name of Object.keys(this.loops))if(!this._wanted().includes(name))delete this.loops[name];
   }
 
-  async prepare(mood,episode) {
+  async prepare(mood,episode,spawns=[]) {
     this.episode=episode;this.setMood(mood);
+    this.forgeSounds=episode===7?[...FORGE_SHARED_SOUNDS,...(mood==='forge_mine'?FORGE_MINE_SOUNDS:FORGE_HALL_SOUNDS)]:[];
+    const roland=spawns.some(a=>a.type==='oathroland'),minor=spawns.some(a=>['moonelf','moonshade','moonwitch','moonwarden'].includes(a.type));
+    this.moonSounds=episode===8?MOON_FOLEY.filter(name=>name==='ms_signal'||name==='ms_step'||name==='ms_impact'||name==='ms_return'
+      ||name==='ms_echo'&&mood==='silvercity'||['ms_twin','ms_break'].includes(name)&&(mood==='moonwood'||roland)
+      ||['ms_elf','ms_shade','ms_witch','ms_warden'].includes(name)&&minor
+      ||['ms_blade','ms_prayer','ms_trial'].includes(name)&&roland):[];
+    this.finaleSounds=episode>=9?[FINALE_STYLE[episode].sound,...['notice','release','break'].map(k=>'fa_'+episode+'_'+k)]:[];
+    if(episode===12)this.finaleSounds.push('fa_12_sealed','fa_12_released');
+    for(const {type} of spawns)for(const move of FINALE_MOVES[type]??[])this.finaleSounds.push(finaleMoveCue(episode,move));
+    this.bossVoices=bossVoiceKeys(spawns);
+    for(const name of Object.keys(this.overrides))if(name.startsWith('bv_')&&!this.bossVoices.has(name))delete this.overrides[name];
+    for(const name of Object.keys(this.overrides))if(name.startsWith('fg_')&&!this.forgeSounds.includes(name))delete this.overrides[name];
+    for(const name of Object.keys(this.overrides))if(name.startsWith('ms_')&&!this.moonSounds.includes(name))delete this.overrides[name];
+    for(const name of Object.keys(this.overrides))if(name.startsWith('fa_')&&!this.finaleSounds.includes(name))delete this.overrides[name];
     const plague=['e_villager','e_goblin','e_wolf','e_witch','e_butcher','e_poison','e_roots'];
     if(episode!==4)for(const name of SALT_BOSS_SOUNDS)delete this.overrides[name];
     if(episode!==6)for(const name of WINTER_SOUNDS)delete this.overrides[name];
     if(episode!==5)for(const name of HARBOR_SOUNDS)delete this.overrides[name];
     if(episode!==2)for(const name of plague)delete this.overrides[name];
-    await Promise.all([this.loadMood(),...['hit','hurt','swing','coin','potion','pickup',...(episode===4?SALT_BOSS_SOUNDS:[]),...(episode===2?plague:[]),...(episode===5?HARBOR_SOUNDS:[]),...(episode===6?WINTER_SOUNDS:[])].map(name=>this.loadSound(name))]);
+    await Promise.all([this.loadMood(),...['hit','hurt','swing','coin','potion','pickup',...(episode===4?SALT_BOSS_SOUNDS:[]),...(episode===2?plague:[]),...(episode===5?HARBOR_SOUNDS:[]),...(episode===6?WINTER_SOUNDS:[]),...this.forgeSounds,...this.moonSounds,...this.finaleSounds,...this.bossVoices].map(name=>this.loadSound(name))]);
   }
 
   /** Start / cross-fade the recorded ambience and music for the current mood. */
@@ -136,7 +166,8 @@ export class GameAudio {
   }
 
   _wanted() {
-    return { winter:['amb_blizzard','mus_crypt'],monastery:['amb_blizzard','mus_crypt'],winter_boss:['amb_blizzard','mus_boss'],harbor:['amb_sea','mus_crypt'],wreck:['amb_sea','mus_crypt'],harbor_boss:['amb_sea','mus_boss'],salt:['amb_wind','mus_crypt'],salt_tomb:['amb_cave','mus_crypt'],salt_boss:['amb_wind','mus_boss'],iron:['amb_wind','amb_fire','mus_crypt'],fortress:['amb_cave','amb_fire','mus_crypt'],iron_boss:['amb_fire','mus_boss'],camp: ['amb_wind', 'amb_fire', 'mus_camp'], crypt: ['amb_cave', 'mus_crypt'], boss: ['amb_cave', 'mus_boss'],forest:['amb_forest','mus_crypt'],swamp:['amb_swamp','mus_crypt'],mill:['amb_forest','amb_mill','mus_crypt'],plague_boss:['amb_swamp','mus_boss'], none: [] }[this.mood] ?? [];
+    if(this.mood.startsWith('finale_'))return ['amb_'+this.mood,this.mood.endsWith('_boss')?'mus_boss':'mus_crypt'];
+    return { moonwood:['amb_moon_woods','mus_crypt'],silvercity:['amb_moon_city','mus_crypt'],oathhall:['amb_moon_hall','mus_crypt'],moon_twins:['amb_moon_woods','mus_boss'],moon_duel:['amb_moon_hall','mus_boss'],forge_mine:['amb_forge_mine','mus_crypt'],forge_hall:['amb_forge_hall','mus_crypt'],forge_boss:['amb_forge_hall','mus_boss'],winter:['amb_blizzard','mus_crypt'],monastery:['amb_blizzard','mus_crypt'],winter_boss:['amb_blizzard','mus_boss'],harbor:['amb_sea','mus_crypt'],wreck:['amb_sea','mus_crypt'],harbor_boss:['amb_sea','mus_boss'],salt:['amb_wind','mus_crypt'],salt_tomb:['amb_cave','mus_crypt'],salt_boss:['amb_wind','mus_boss'],iron:['amb_wind','amb_fire','mus_crypt'],fortress:['amb_cave','amb_fire','mus_crypt'],iron_boss:['amb_fire','mus_boss'],camp: ['amb_wind', 'amb_fire', 'mus_camp'], crypt: ['amb_cave', 'mus_crypt'], boss: ['amb_cave', 'mus_boss'],forest:['amb_forest','mus_crypt'],swamp:['amb_swamp','mus_crypt'],mill:['amb_forest','amb_mill','mus_crypt'],plague_boss:['amb_swamp','mus_boss'], none: [] }[this.mood] ?? [];
   }
 
   /** True while a recorded music track is playing (the generative score then stays silent). */
@@ -176,7 +207,7 @@ export class GameAudio {
     const ctx = this.ctx;
     const g = ctx.createGain(); g.gain.value = vol;
     let tail;
-    if (rel && ctx.createPanner) {
+    if (rel && this.spatial !== false && ctx.createPanner) {
       // HRTF spatialisation (direction only — distance loudness is handled in play()), plus air absorption
       const p = ctx.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'linear'; p.rolloffFactor = 0; p.refDistance = 1; p.maxDistance = 1000;
       p.positionX.value = rel.x / 6; p.positionY.value = 0.4; p.positionZ.value = rel.z / 6;
@@ -203,11 +234,11 @@ export class GameAudio {
 
   /** 0..1 combat intensity (nearby hostile enemies): opens the music filter and drives the war-drum layer. */
   setIntensity(v) {
-    if (!this.ctx) return;
-    this.intensity += (v - this.intensity) * 0.08;
-    const t = this.ctx.currentTime, k = this.intensity;
-    this.musicFilter.frequency.setTargetAtTime(2400 + k * 15000, t, 0.4);
-    this._musicGain = 0.5 + k * 0.25;
+    if (!this.ctx || this.intensity === v) return;
+    this.intensity = v;
+    const t = this.ctx.currentTime;
+    this.musicFilter.frequency.setTargetAtTime(2400 + v * 15000, t, 0.4);
+    this._musicGain = 0.5 + v * 0.25;
     this.music.gain.setTargetAtTime(this._musicGain, t, 0.5);
   }
 
@@ -240,8 +271,8 @@ export class GameAudio {
   }
 
   /** Play a named effect, optionally positioned in the world. */
-  play(name, pos, vol = 1) {
-    if (!this.ctx || this.muted) return;
+  play(name, pos, vol = 1, {voice=false}={}) {
+    if (!this.ctx || this.muted || this.inactive) return;
     const now = this.ctx.currentTime;
     if (this._last[name] && now - this._last[name] < 0.035) return; // de-dupe bursts
     this._last[name] = now;
@@ -249,9 +280,11 @@ export class GameAudio {
     if (pos) {
       const dx = pos.x - this.listener.x, dz = pos.z - this.listener.z;
       const d = Math.hypot(dx, dz);
-      vol *= Math.max(0, 1 - d / 46) ** 1.5;
+      const distanceGain = Math.max(0, 1 - d / 46) ** 1.5;
+      vol *= voice ? Math.max(.75, distanceGain) : distanceGain;
       if (vol < 0.02) return;
-      pan = Math.max(-0.8, Math.min(0.8, (dx - dz) / 28)); // camera looks toward -x-z, so screen-right is +x-z
+      const panLimit = voice ? .38 : .8;
+      pan = Math.max(-panLimit, Math.min(panLimit, (dx - dz) / 28)); // camera looks toward -x-z, so screen-right is +x-z
       rel = { x: (dx - dz) * 0.7071, z: (dx + dz) * 0.7071, d }; // screen-right, toward the viewer
     }
     vol *= 0.9 + Math.random() * 0.2;
@@ -261,8 +294,15 @@ export class GameAudio {
     if (o) {
       const s = this.ctx.createBufferSource(); s.buffer = o.bufs[(Math.random() * o.bufs.length) | 0];
       s.playbackRate.value = 1 + (Math.random() * 2 - 1) * o.pitch;
-      s.connect(this._out(vol * o.gain, pan, o.wet, rel)); s.start();
-      return;
+      s.connect(this._out(vol * o.gain, pan, o.wet, voice?null:rel)); s.start();
+      if (voice) {
+        const bed = this.speechDuck.gain;
+        bed.cancelScheduledValues(now);
+        bed.setValueAtTime(bed.value, now);
+        bed.linearRampToValueAtTime(.44, now+.09);
+        bed.setTargetAtTime(1, now+1.65, .36);
+      }
+      return s;
     }
     const fn = SFX[name];
     if (fn) fn(this, vol, pan);

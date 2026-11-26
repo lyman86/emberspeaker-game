@@ -7,12 +7,13 @@ import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
  * AO is computed at half resolution, then depth-aware blurred and multiplied into the HDR colour.
  */
 export class AOPass extends Pass {
-  constructor(camera, { radius = 1.6, intensity = 1.25, half = true } = {}) {
+  constructor(camera, { radius = 1.6, intensity = 1.25, half = true, precise = true } = {}) {
     super();
     this.camera = camera;
     this.half = half;
     this.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, format: THREE.RGBAFormat });
     this.aoMat = new THREE.ShaderMaterial({
+      defines: { AO_SAMPLES: precise ? 12 : 8 },
       uniforms: { tDepth: { value: null }, projInv: { value: new THREE.Matrix4() }, proj: { value: new THREE.Matrix4() }, res: { value: new THREE.Vector2(1, 1) }, radius: { value: radius }, intensity: { value: intensity }, frame: { value: 0 } },
       vertexShader: VS,
       fragmentShader: /* glsl */ `
@@ -28,7 +29,7 @@ export class AOPass extends Pass {
           float ssR = radius * proj[1][1] / -P.z * 0.5;
           float rot = ign(gl_FragCoord.xy) * 6.2831;
           float occ = 0.0;
-          const int S = 12;
+          const int S = AO_SAMPLES;
           for (int i = 0; i < S; i++) {
             float f = (float(i) + 0.5) / float(S);
             float a = rot + float(i) * 2.39996;
@@ -45,6 +46,7 @@ export class AOPass extends Pass {
       depthTest: false, depthWrite: false,
     });
     this.compMat = new THREE.ShaderMaterial({
+      defines: { BLUR_RADIUS: precise ? 2 : 1 },
       uniforms: { tDiffuse: { value: null }, tAO: { value: null }, aoRes: { value: new THREE.Vector2(1, 1) }, strength: { value: 1 } },
       vertexShader: VS,
       fragmentShader: /* glsl */ `
@@ -53,7 +55,7 @@ export class AOPass extends Pass {
           vec4 c = texture2D(tDiffuse, vUv);
           vec2 cz = texture2D(tAO, vUv).rg;
           float sum = 0.0, wsum = 0.0;
-          for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+          for (int y = -BLUR_RADIUS; y <= BLUR_RADIUS; y++) for (int x = -BLUR_RADIUS; x <= BLUR_RADIUS; x++) {
             vec2 s = texture2D(tAO, vUv + vec2(x, y) / aoRes).rg;
             float w = exp(-abs(s.g - cz.g) * 1.2) * (1.0 - 0.12 * float(abs(x) + abs(y)));
             sum += s.r * w; wsum += w;

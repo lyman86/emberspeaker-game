@@ -101,6 +101,14 @@ export function winterProp(lv,p,x,z){
 export function winterScenery(lv){
  if(!['frostpass','monastery'].includes(lv.id))return;
  const g=lv.game,root=new T.Group(),b=builder(root),edge=[];
+ if(lv.id==='monastery'){
+  lv.torches.push(
+   {x:78,y:5.3,z:18.1,color:0x67b4ff,power:48,seed:5},
+   {x:66,y:4.3,z:47,color:0x80c4f8,power:105,seed:7},
+   {x:90,y:4.3,z:47,color:0xe8aa66,power:100,seed:11},
+   {x:78,y:5.3,z:96,color:0x79b7f2,power:100,seed:17},
+  );
+ }
  for(let z=1;z<lv.h-1;z++)for(let x=1;x<lv.w-1;x++){
   if(!lv.isFloor(x,z)||hash(x,z)<.56)continue;
   const dir=[[1,0],[-1,0],[0,1],[0,-1]].find(([dx,dz])=>!lv.isFloor(x+dx,z+dz));if(dir)edge.push({x:x*4+2+dir[0]*2.15,z:z*4+2+dir[1]*2.15,h:hash(z,x)});

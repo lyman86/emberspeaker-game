@@ -94,3 +94,22 @@
 ## 双 Boss 独立招式声音（2026-11-18）
 
 `tools/make-boss-audio.py` 原创生成二十条立体声 WAV，无外部录音采样：盐后的晶刃/断层/沙暴/凝冠/六棱裁决、修女长的挥镰/冰枪/安魂曲/送葬/白夜葬雪，各一条蓄力与释放音。第四集仅加载 `sq_*`，第六集仅加载 `wa_*`，跨章释放。声音与真实技能的蓄力开始和首次释放帧绑定，打断蓄力不会播放释放音，不按持续伤害逐帧重放。
+## 第七集重制音效
+
+`tools/make-forge-audio.py` 使用 Blender 的音频引擎解码项目已有的录音。`episode7/foley-*.wav` 为变调和剪辑后的录音与原创低频、金属共振及气流层的混合。录音来源对应上表中的 `amb_cave`、`amb_fire`、`bell`、`fireball`、`firebolt`、`gate`、`hit`、`meteorhit`、`rattle`、`roar`、`summon` 和 `swing`，以及已有派生的 `e_claw`。
+
+## 第三至第七集 Boss 蓄力配音
+
+`boss-cues/` 将英文战斗录音与项目已有的蓄力音、场景反射及怪物吼声混合。录音经过裁剪、调速、均衡和重新混音。
+`*_room.wav` 将各场地的早期反射和衰减回声预先混入音轨，并在招式释放时给原有的冲击音留出空间。
+
+- 黑铁骑士、叛王和钩手船长使用 theuncertainman 的 [Shieldwall!](https://freesound.org/people/theuncertainman/sounds/458072/)、[Loose!](https://freesound.org/people/theuncertainman/sounds/421873/)、[Advance!](https://freesound.org/people/theuncertainman/sounds/421874/) 以及 Charge! 的[第一版](https://freesound.org/people/theuncertainman/sounds/458067/)和[第二版](https://freesound.org/people/theuncertainman/sounds/458068/)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）。
+- 盐之女王和修女长使用 cicifyre 的 [Female RPG Voice Starter Pack](https://opengameart.org/content/female-rpg-voice-starter-pack)（CC0）。
+- 女王和修女长的怒吼层使用 Nocturnal_Vanguard（AuraVoice）的 [Evil Screech 1](https://opengameart.org/content/evil-screech-1) 和 [Female Exasperated Yell](https://opengameart.org/content/female-exasperated-yell)（CC0），经过裁剪、变调和混音。
+- 深渊铃鱼使用 Vinrax 的 [I see you](https://opengameart.org/content/i-see-you-voice) 和 Tim Rockk 的 [demon voice](https://opengameart.org/content/demon-voice)（CC0）。
+- 炉王使用 Tim Rockk 的 [orc voice](https://opengameart.org/content/orc-voice)（CC0）。封尸祭司、霜脚巨人和熔岩巨像的发声取自项目已有的施法和怪物音效。
+
+## 第八集《月影残林》
+
+罗兰的两句英语战斗语音使用 Tim Rockk 的 [Demon Voice](https://opengameart.org/content/demon-voice) 中的 “Silence!” 和 “Time is up!”（CC0），双子使用同一配音包里的 “You are not welcome here.” 和 “Be afraid.”。以 Blender Audaspace 剪辑并混合石门或石厅反射。
+`episode8/` 使用原创噪声、钟体及金属共振与项目中已注明来源的拟音混合。三张地图各自加载环境声。

@@ -9,6 +9,7 @@ import {dressWinterEnemy} from '../src/game/winter-enemies-art.js';
 import {dressSaltQueen} from '../src/game/salt-queen-art.js';
 import {levelResources,MENU_RESOURCES} from '../src/game/resources.js';
 import {LEVELS} from '../src/game/maps.js';
+import {abbessFootfall} from '../src/game/winter.js';
 // Use shipped skin weights, meshes and animations; only browser image decoding is stubbed.
 const loader=new GLTFLoader().register(p=>{const get=p.getDependency.bind(p);p.getDependency=(t,i)=>t==='texture'?Promise.resolve(new T.Texture()):get(t,i);return {name:'TEST_TEXTURE'};});
 const assets=new Assets(),env=new T.Texture();let borrowedDisposed=0;env.addEventListener('dispose',()=>borrowedDisposed++);
@@ -21,10 +22,47 @@ for(const key of ['snowyeti','winterabbess','saltqueen']){
   for(const f of [.001,.25,.5,.75,.995]){actor.mixer.setTime(clip.duration*f);actor.model.updateMatrixWorld(true);actor.model.traverse(o=>{assert(o.matrixWorld.elements.every(Number.isFinite));o.skeleton?.update();});const box=new T.Box3().setFromObject(actor.model,true),size=box.getSize(new T.Vector3());assert(size.toArray().every(v=>Number.isFinite(v)&&v>0&&v<20),key+' '+name+' skin remains bounded');}
  }
  actor.mixer.stopAllAction();actor.mixer.clipAction(actor.clips.Idle).play();actor.mixer.setTime(.01);actor.model.updateMatrixWorld(true);actor.model.traverse(o=>o.skeleton?.update());const box=new T.Box3().setFromObject(actor.model,true);assert(Math.abs(box.min.y)<.03);assert(box.max.y/actor.model.scale.y>2&&box.max.y/actor.model.scale.y<2.3,key+' feet and scale match actor origin');
- actor.type=key;if(key==='saltqueen'){const art=dressSaltQueen(actor);art.update(.1);art.dispose();art.dispose();}else{dressWinterEnemy(actor);actor.winterArtUpdate(.1);actor.winterArtDispose();actor.winterArtDispose();}
+ if(key==='winterabbess'){
+  const walk=actor.clips.Running_A, speed=assets.groundSpeed(key);
+  actor.mixer.stopAllAction();actor.mixer.clipAction(walk).play();
+  const boot=actor.bone('footR'),tip=actor.bone('ScytheTip'),grip=actor.bone('handR');
+  assert(boot&&tip&&grip);
+  const sample=at=>{
+   actor.mixer.setTime(at*walk.duration);actor.model.updateMatrixWorld(true);
+   return boot.getWorldPosition(new T.Vector3());
+  };
+  const a=sample(.08),b=sample(.45),swing=sample(.8);
+  assert(b.z<a.z-.45&&Math.abs(b.y-a.y)<.025,'planted boot moves back at constant height');
+  assert(swing.y>a.y+.10,'lifted foot clears the ground');
+  assert(Math.abs((a.z-b.z)/(.37*walk.duration)-speed)<.11,'walk playback matches the exported stride');
+  const cues=[];
+  const e={...actor,bone:actor.bone.bind(actor),duration:()=>walk.duration,game:{audio:{play:(name,pos)=>cues.push([name,pos.x])}}};
+  e.current={time:.42*walk.duration};abbessFootfall(e,.38*walk.duration);
+  e.current.time=.55*walk.duration;abbessFootfall(e,.49*walk.duration);
+  e.current.time=.02*walk.duration;abbessFootfall(e,.97*walk.duration);
+  assert.deepEqual(cues.map(c=>c[0]),['wa_step','wa_step']);
+  assert(cues[0][1]>cues[1][1],'footstep location alternates left and right');
+  const leeway=tip.getWorldPosition(new T.Vector3()).distanceTo(grip.getWorldPosition(new T.Vector3()));
+  actor.playTimed('sanctumCleave',1.15);
+  actor.updateVisual(1.15);
+  actor.model.updateMatrixWorld(true);
+  assert(Math.abs(tip.getWorldPosition(new T.Vector3()).distanceTo(grip.getWorldPosition(new T.Vector3()))-leeway)<.001,'blade stays rigidly bound to grip during swing');
+ }
+ actor.type=key;if(key==='saltqueen'){
+  const dispose=dressSaltQueen(actor);
+  assert(actor.mats.every(m=>m.envMap===env&&m.envMapIntensity===.7));
+  dispose();dispose();
+ }else{dressWinterEnemy(actor);actor.winterArtUpdate(.1);if(key==='winterabbess'){
+  const mist=actor.root.getObjectByName('Abbess back mist');
+  assert(mist&&mist.visible&&mist.count<=24);
+  assert(mist.instanceMatrix.array.every(Number.isFinite));
+  let released=0;mist.geometry.addEventListener('dispose',()=>released++);
+  actor.winterArtDispose();actor.winterArtDispose();
+  assert.equal(released,1);assert.equal(mist.parent,null);
+ }else{actor.winterArtDispose();actor.winterArtDispose();}}
  assert.equal(borrowedDisposed,0,'costumes do not destroy shared environment textures');
  for(const m of actor.mats)m.dispose();
  assert(!MENU_RESOURCES.models.includes('mx:'+file));
 }
-for(const [map,expected] of [['camp',[]],['frostpass',['snowbeast']],['monastery',['winter_abbess']],['salttomb',['salt_sovereign']]]){const spec=LEVELS[map]?.();assert(spec,map+' factory');const models=levelResources(spec,'mage').models;for(const file of ['snowbeast','winter_abbess','salt_sovereign'])assert.equal(models.includes('mx:'+file),expected.includes(file),map+' only loads its own replacement characters');}
+for(const [map,expected] of [['camp',[]],['frostpass',['snowbeast']],['monastery',['winter_abbess_mist']],['salttomb',['salt_sovereign']]]){const spec=LEVELS[map]?.();assert(spec,map+' factory');const models=levelResources(spec,'mage').models;for(const file of ['snowbeast','winter_abbess_mist','salt_sovereign'])assert.equal(models.includes('mx:'+file),expected.includes(file),map+' only loads its own replacement characters');}
 console.log('Complete replacement characters: actual skinned poses, native clips, draw/download bounds, feet alignment, shared texture ownership and chapter-only loading passed.');

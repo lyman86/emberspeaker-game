@@ -28,7 +28,7 @@ export class WinterCampaign extends HarborCampaign{
    const boss=id==='abbess_intro',e=g.enemies.find(e=>e.type===(boss?'winterabbess':'frostgiant')&&e.alive);if(!e?.asleep||this._winterIntro)return;this._winterIntro=true;
    try{await u.say(boss?[
     ['伊瑟拉','那本遗书不能离开这里。让真相随我一同冻死，总好过再响一口钟。'],['薇拉','隐瞒没有让钟声停下。请把他们的名字还给我们。'],['烬语者','你的祷声会停，薪火不会。']
-   ]:[['霜脚巨人','门后……没有春天。'],['薇拉','看清冰锤的落点，再走进它收招的破绽。']]);if(!e.alive||!['frostpass','monastery'].includes(g.level.id))return;e.asleep=false;g.audio.setMood(boss?'winter_boss':'winter');u.banner(e.name,boss?'侧避冰枪 · 近身避安魂 · 暖圈避暴雪':'横移避冲撞 · 收锤后反击');}finally{this._winterIntro=false;}return;
+   ]:[['霜脚巨人','门后……没有春天。'],['薇拉','看清冰锤的落点，再走进它收招的破绽。']]);if(!e.alive||!['frostpass','monastery'].includes(g.level.id))return;e.asleep=false;g.audio.setMood(boss?'winter_boss':'winter');if(boss)g.audio.play('wa_oath',e.pos,.85);u.banner(e.name,boss?'侧避冰枪和黑雾 · 近身避安魂 · 暖圈避暴雪':'横移避冲撞 · 收锤后反击');}finally{this._winterIntro=false;}return;
   }
   if(id==='winter_testament'){
    if(f.done)return u.prompt('第一代拾钟人的遗书已取回');if(!f.bossDead)return u.prompt('先击败冬死修女长');if(this._readingWinter)return;this._readingWinter=true;
@@ -38,5 +38,21 @@ export class WinterCampaign extends HarborCampaign{
  }
  async onKill(e){const g=this.g,f=this.sixth;if(g.run?.mode==='boss'&&e.type==='winterabbess'){g.finishRun();return;}if(e.tag==='summon')return super.onKill(e);if(e.tag==='winter_ward_guard'){f.wardGuard=true;g.ui.toast('守经僧已倒 · 可在圣像处领取暖誓经文');g.save();return;}if(e.tag==='frostgiant'){if(f.giant)return;f.giant=true;g.ui.banner('获得修道院门钥','北方石门已开启');this.quest();g.save();return;}if(e.tag==='winterabbess'){if(f.bossDead)return;f.bossDead=true;for(const a of g.enemies)if(a.alive&&a.tag==='summon')a.takeDamage(999999,{quiet:true});g.audio.setMood('monastery');g.ui.toast('唱诗声已停 · 靠近北方书台取回遗书');this.quest();g.save();return;}return super.onKill(e);}
  onLevel(id){super.onLevel(id);const f=this.sixth;if(id==='frostpass'&&f.fires.length===3)this.g.level.openGate('winter_ascent');if(id==='monastery'&&f.pages.length===2)this.g.level.openGate('winter_choir');if(['frostpass','monastery'].includes(id)||this.fifth.done)this.quest();}
+ guidance(){
+  const f=this.sixth,id=this.g.level.id;
+  if(id==='camp'&&this.fifth.done)return this.guideTo('winter_road');
+  if(id==='frostpass'){
+   const fire=FIRES.find(key=>!f.fires.includes(key));
+   if(fire)return this.guideTo(fire,'接续尚未点亮的薪火');
+   return f.giant?this.guideTo('monastery_entry'):this.guideTo('frostgiant','击败霜脚巨人');
+  }
+  if(id==='monastery'){
+   const page=PAGES.find(key=>!f.pages.includes(key));
+   if(page)return this.guideTo(page,page==='testament_west'?'阅读西翼残页':'阅读东翼残页');
+   if(!f.bossDead)return this.guideTo('winterabbess','击败冬死修女长');
+   return this.guideTo(f.done?'winter_camp':'winter_testament');
+  }
+  return super.guidance();
+ }
  quest(){const g=this.g,f=this.sixth;if(g.run?.mode==='boss')return super.quest();if(g.level.id==='frostpass')return g.ui.setQuest('寒脊哀歌 · 接续薪火',f.fires.length<3?`点亮三处薪火（${f.fires.length}/3）。暴雪中靠近火盆；东侧支路藏有暖誓经文。`:!f.giant?'山隘已开，击败<b>霜脚巨人</b>，取得修道院门钥。':'穿过北方石门，进入<b>冰封修道院</b>。');if(g.level.id==='monastery')return g.ui.setQuest(f.done?'第六集 完 · 薪火未熄':'寒脊哀歌 · 第一代遗书',f.pages.length<2?`阅读东西两翼残页（${f.pages.length}/2），解除唱诗厅誓门。`:!f.bossDead?'击败<b>冬死修女长 · 伊瑟拉</b>。安魂曲可打断，或靠近她避开外圈；暴雪时进入暖圈。':!f.done?'前往北方书台取回<b>第一代拾钟人的遗书</b>。':'遗书指向熔心矿坑。可返回营地整理装备，或重返寒脊探索。');if(g.level.id==='camp'&&this.fifth.done)return g.ui.setQuest(f.done?'遗书已取回 · 薪火未熄':'东南行 · 寒脊哀歌',f.done?'可重返寒脊寻找冰霜装备与稀有圣遗。下一站：熔心矿坑。':'<b>寒脊山道</b>已开放。建议等级 18，前往冰封修道院追查第一代拾钟人的遗书。');return super.quest();}
 }

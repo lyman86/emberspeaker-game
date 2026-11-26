@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const UP=new THREE.Vector3(0,1,0),V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 const clamp=x=>Math.max(0,Math.min(1,x));
 const smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
 const transparent={transparent:true,depthWrite:false,side:THREE.DoubleSide};

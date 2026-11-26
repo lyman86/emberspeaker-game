@@ -10,7 +10,6 @@ const [, , src, out, maxTex = '512'] = process.argv;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 fs.mkdirSync(out, { recursive: true });
 await MeshoptSimplifier.ready;
-const sizes = {};
 for (const id of fs.readdirSync(src)) {
   const f = path.join(src, id, id + '.gltf');
   if (!fs.existsSync(f)) continue;
@@ -21,8 +20,7 @@ for (const id of fs.readdirSync(src)) {
   if (tris > 6000) steps.push(simplify({ simplifier: MeshoptSimplifier, ratio: 6000 / tris, error: 0.004 }));
   await doc.transform(...steps, prune(), textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [+maxTex, +maxTex], quality: 80 }));
   const b = getBounds(doc.getRoot().listScenes()[0]);
-  sizes[id] = { min: b.min.map((v) => +v.toFixed(2)), max: b.max.map((v) => +v.toFixed(2)), tris: Math.round(tris) };
+  const sizes = { min: b.min.map((v) => +v.toFixed(2)), max: b.max.map((v) => +v.toFixed(2)), tris: Math.round(tris) };
   await io.write(path.join(out, id + '.glb'), doc);
-  console.log(id, (fs.statSync(path.join(out, id + '.glb')).size / 1e6).toFixed(2) + 'MB', JSON.stringify(sizes[id]));
+  console.log(id, (fs.statSync(path.join(out, id + '.glb')).size / 1e6).toFixed(2) + 'MB', JSON.stringify(sizes));
 }
-fs.writeFileSync(path.join(out, 'sizes.json'), JSON.stringify(sizes, null, 1));

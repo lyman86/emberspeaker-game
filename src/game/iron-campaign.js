@@ -104,7 +104,7 @@ export class IronCampaign extends Campaign{
   const f=this.third,id=this.g.level.id,at=(x,z,label)=>({x:x*4+2,z:z*4+2,label});
   if(id==='camp'&&this.second.done)return at(23,21,'东行山道 · 第三集');
   if(id==='swamp'&&this.second.done)return at(26,4,'东行山道 · 第三集');
-  if(id==='pass')return !f.aida?at(19,58,'军需官艾达 · 补给与情报'):!f.winch&&!f.standards.includes('pass_standard')?at(21,34,'拆战旗 / 西侧旧军械道'):!f.orders?at(21,16,'叛军督军 · 夺取军令'):at(21,4,'铁冠要塞 · 进入');
+  if(id==='pass')return f.orders?at(21,4,'铁冠要塞 · 进入'):!f.winch&&!f.standards.includes('pass_standard')?at(21,34,'拆战旗或走西侧旧军械道'):at(21,16,'叛军督军 · 夺取军令');
   if(id==='fortress')return !f.knight?at(21,26,'黑铁骑士 · 夺取纹章'):!f.bossDead?at(21,10,'王座钟楼 · 叛王'):!f.done?at(21,5,'铁律之钟 · 完成反鸣'):at(10,5,'余烬归途 · 返回营地');
   return super.guidance();
  }

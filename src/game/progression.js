@@ -2,6 +2,12 @@ export const MAX_LEVEL = 30;
 // First episode ends around level six; later levels remain spaced for future episodes.
 export const XP_TABLE = [0, 70, 190, 390, 700, 1150, 1800, 2700, 3900, 5500, ...Array.from({length:20}, (_,i)=>9000 + i*3000 + i*i*350)];
 export const MATERIALS = {
+  skyBrass:{name:'冷铸齿铜',price:40,desc:'第九集特产 · 可出售'},
+  bloodWax:{name:'赤月封蜡',price:44,desc:'第十集特产 · 可出售'},
+  riftGlass:{name:'裂隙黑晶',price:48,desc:'第十一集特产 · 可出售'},
+  crownAsh:{name:'王座灰金',price:52,desc:'第十二集特产 · 可出售'},
+  moonSilver:{name:'月井碎银',price:36,desc:'第八集特产 · 可出售'},
+  slagIron:{name:'凝渣铁核',price:32,desc:'第七集特产 · 可出售'},
   frost:{name:'寒誓霜晶',price:28,desc:'第六集特产 · 可出售'},
   barnacle:{name:'沉潮藤壶',price:24,desc:'第五集特产 · 可出售'},
   salt:{name:'灰盐晶砂',price:22,desc:'第四集特产 · 可出售'},

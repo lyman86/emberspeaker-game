@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>烬语者 · 七时之钟 · 沉钩之港</title>
+  <title>烬语者 · 七时之钟</title>
   <link rel="stylesheet" href="/src/style.css" />
   <link rel="stylesheet" href="/src/mobile.css" />
 </head>
@@ -15,7 +15,11 @@
 
   <div id="hud" class="hidden">
     <div id="target" class="hidden"><div class="name"></div><div class="bar"><i></i></div></div>
-    <div id="quest"><h4>任务</h4><div class="title"></div><div class="desc"></div></div>
+    <div id="quest">
+      <div class="quest-head"><h4>任务</h4><button id="guide-toggle" type="button" aria-label="任务指引" aria-pressed="false" aria-controls="quest-guide">指引 · 关</button></div>
+      <div class="title"></div>
+      <div id="quest-guide" hidden><div class="desc"></div><div class="quest-waypoint" hidden></div></div>
+    </div>
     <div id="plate">
       <div class="crest"><div class="emb" id="pemb"></div><b id="plvl">1</b></div>
       <div class="pinfo">
@@ -58,7 +62,7 @@
     <div class="cards"></div>
     <div class="detail"></div>
   </div>
-  <div id="prompt" class="hidden"></div>
+  <button id="prompt" type="button" class="hidden" disabled></button>
 
   <div id="dialogue" class="hidden">
     <div class="speaker"></div>
@@ -87,7 +91,7 @@
       <tr><td>M</td><td>静音</td></tr>
       <tr><td>Esc</td><td>暂停 / 继续</td></tr>
     </table>
-    <div id="qualrow">画质：<button data-q="high" class="small">高</button><button data-q="mid" class="small">中</button><button data-q="low" class="small">低</button></div>
+    <div id="qualrow">画质 <button data-q="auto" class="small">自动</button><button data-q="high" class="small">高</button><button data-q="mid" class="small">中</button><button data-q="low" class="small">省电</button></div>
     <button id="resume">继续游戏</button>
     <button id="quit" class="small">保存并返回标题</button>
     <p class="asset-credit"><a href="./assets/CHARACTER-REDESIGN-CREDITS.md" target="_blank" rel="noopener">角色素材与署名 · Alena / CDmir / Eldritch Grim</a></p>

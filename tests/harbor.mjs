@@ -36,28 +36,28 @@ function fixture(phase=1,index=0,type='angler'){
  const clear=()=>{for(const effect of effects)effect.dispose?.();assert.equal(g.gfx.scene.children.length,0);};return {g,e,p,hits,step,clear};
 }
 {const f=fixture();f.step(.1);assert.equal(f.e.harbor.cast.kind,'hook');f.step(1);assert.equal(f.hits.length,0);f.step(.5);assert.equal(f.hits.length,1);assert.equal(f.p.pos.z,51);f.clear();}
-{const f=fixture();f.step(.1);f.p.pos.x+=6;f.step(1.6);assert.equal(f.hits.length,0);f.clear();}
+{const f=fixture();f.step(.49);f.p.pos.x+=6;f.step(1.15);assert.equal(f.hits.length,0);f.clear();}
 {const f=fixture();f.g.level.displacement=(from,to)=>from.clone();f.step(1.6);assert.equal(f.p.pos.z,55,'hook pull obeys collision sweep');f.clear();}
-{const f=fixture(1,1);f.p.pos.z=48;f.step(.1);assert.equal(f.e.harbor.cast.kind,'bite');f.p.pos.x+=9;f.step(1.4);assert.equal(f.hits.length,0,'bite side is safe');f.clear();}
+{const f=fixture(1,1);f.p.pos.z=48;f.step(.1);assert.equal(f.e.harbor.cast.kind,'bite');f.step(f.e.harbor.cast.lockAt+.025);f.p.pos.x+=9;f.step(1.4);assert.equal(f.hits.length,0,'bite side is safe');f.clear();}
 for(const phase of [1,3]){const f=fixture(phase,phase===1?3:0);f.step(.1);assert.equal(f.e.harbor.cast.kind,'wave');f.step(phase===1?3.6:4.5);assert.equal(f.hits.length,phase===1?1:2,'each traveling wave hits a hero once');assert(f.hits.every(h=>h.attack.kind==='heavy'));f.clear();}
 {const f=fixture(3);f.step(.1);const c=f.e.harbor.cast;f.p.pos.copy(c.origin).add(V(Math.sin(c.gapAngle)*13,Math.cos(c.gapAngle)*13));f.step(4.5);assert.equal(f.hits.length,0,'cyan angular opening protects through both waves');f.clear();}
 {const f=fixture(3);f.p.invuln=10;f.step(4.5);assert.equal(f.hits.length,0,'displacement immunity avoids wave damage');f.clear();}
 for(const protection of ['none','ward','boots','both']){const f=fixture(2);f.g.story.fifth.ward=['ward','both'].includes(protection);f.p.has=k=>k==='tideboots'&&['boots','both'].includes(protection);f.step(5.9);assert(f.hits.length>=4&&f.hits.length<=5,'flood uses one shared .95 second tick');const scale=(f.g.story.fifth.ward?.8:1)*(f.p.has('tideboots')?.75:1);assert(Math.abs(f.hits[0].d-55*scale*1.3)<1e-8);assert(Math.abs(f.hits[0].attack.scale-scale*1.3)<1e-8);f.clear();}
-{const f=fixture(1,2);f.step(.1);assert.equal(f.e.harbor.cast.kind,'lure');harborDamage(f.e,2000,{quiet:true},f.g);harborDamage(f.e,2000,{ally:true},f.g);assert(f.e.harbor.cast,'passive damage cannot automatically break the lamp');harborPoise(f.e,.6);assert(f.e.harbor.cast);harborDamage(f.e,500,{pal:'bolt'},f.g);assert.equal(f.e.harbor.cast,null);assert(f.e.harbor.exposed>0);f.step(2);assert.equal(f.hits.length,0);f.clear();}
+{const f=fixture(1,2);f.step(.1);assert.equal(f.e.harbor.cast.kind,'lure');harborDamage(f.e,2000,{quiet:true},f.g);harborDamage(f.e,2000,{ally:true},f.g);assert(f.e.harbor.cast,'passive damage cannot automatically break the lamp');harborPoise(f.e,.6);assert(f.e.harbor.cast);harborDamage(f.e,f.e.maxHp*.008,{pal:'bolt'},f.g);assert.equal(f.e.harbor.cast,null);assert(f.e.harbor.exposed>0);f.step(2);assert.equal(f.hits.length,0);f.clear();}
 {const f=fixture(2);f.e.harbor.phase=1;f.step(.1);assert.equal(f.g.enemies.filter(e=>e.tag==='summon').length,2);f.e.hp=f.e.maxHp*.2;f.step(.1);assert.equal(f.g.enemies.filter(e=>e.tag==='summon').length,2);f.clear();}
 {const f=fixture();f.g.cinematic=true;f.step(4);assert.equal(f.e.harbor.cast,undefined);f.clear();}
 {const f=fixture();assert.equal(harborDamage(f.e,100,{pal:'bolt'},f.g),98);assert.equal(harborDamage(f.e,100,{pal:'fire'},f.g),77);f.e.harbor.exposed=3;assert.equal(harborDamage(f.e,100,{pal:'steel'},f.g),125);f.clear();}
 {const p={game:{time:2},drenched:3,drenchedUntil:5,woundUntil:5};assert.equal(recoveryFactor(p),.64,'recovery debuffs use the strongest effect, not multiplication');p.game.time=6;assert.equal(recoveryFactor(p),1);}
 for(const cls of ['mage','warrior','ranger','paladin','necro'])for(let i=0;i<12;i++){const it=rollDrop(cls,18,2,5);assert.equal(LEGENDARIES.find(l=>l.id===it.legendary).episode,5);}
 // The new ultimate locks its footprint before damage, ticks three times, then ruptures once.
-{const f=fixture(3,1);f.step(.1);assert.equal(f.e.harbor.cast.kind,'maelstrom');f.step(2.1);assert.equal(f.hits.length,0);f.step(3.5);assert.equal(f.hits.filter(h=>h.attack.kind==='hazard').length,3);assert.equal(f.hits.filter(h=>h.attack.kind==='heavy').length,1);f.clear();}
-{const f=fixture(3,1);f.step(.1);f.p.pos.copy(f.e.harbor.cast.at).add(V(9,0));f.step(5.6);assert.equal(f.hits.length,0,'leaving the ultimate footprint avoids all damage');f.clear();}
+{const f=fixture(3,1);f.step(.1);assert.equal(f.e.harbor.cast.kind,'maelstrom');f.step(2.08);assert.equal(f.hits.length,0);f.step(3.5);assert.equal(f.hits.filter(h=>h.attack.kind==='hazard').length,3);assert.equal(f.hits.filter(h=>h.attack.kind==='heavy').length,1);f.clear();}
+{const f=fixture(3,1);f.step(.82);f.p.pos.copy(f.e.harbor.cast.at).add(V(9,0));f.step(5.1);assert.equal(f.hits.length,0,'leaving the ultimate footprint avoids all damage');f.clear();}
 {const f=fixture(1,3);f.step(.1);f.e.hp=f.e.maxHp*.2;f.step(3.6);assert.equal(f.hits.length,1,'crossing a phase boundary cannot add an untelegraphed second wave');assert.equal(f.hits[0].attack.scale,1.22,'damage uses the phase that was telegraphed');f.clear();}
 {const f=fixture(3,0);f.step(3);assert(f.hits.length>0);assert.equal(f.hits[0].attack.scale,1.38);f.clear();}
 // Exercise actual effect timelines, including low/high particle budgets, cancel/retry and finite geometry.
 for(const low of [true,false]){
  const g={low,cinematic:false,gfx:{scene:new T.Scene(),distortScene:new T.Scene(),flash:noop},level:{},audio:{play:noop}};g.fx=new Fx(g);g.fx.tex.ring_soft=new T.Texture();
- const c={kind:'lure',phase:3,t:0,windup:2.4,active:3.2,origin:V(),dir:V(0,1),at:V(0,12),radius:7.5,gap:.95,gapAngle:1,length:22,width:5.2,lanes:[{origin:V(),dir:V(0,1),length:32}]},e={pos:V(),alive:true,harbor:{cast:c}};
+ const c={kind:'lure',phase:3,t:0,windup:2.4,active:3.2,origin:V(),dir:V(0,1),at:V(0,12),radius:7.5,angle:Math.PI*.60,gap:.95,gapAngle:1,length:22,width:5.2,lanes:[{origin:V(),dir:V(0,1),length:32}]},e={pos:V(),alive:true,harbor:{cast:c}};
  harborVfx.harborTelegraph(g,{kind:'charge',origin:c.origin,dir:c.dir,length:22,width:3.2,duration:1.2});
  harborVfx.harborSplash(g,c.at,6);harborVfx.hookChain(g,c);harborVfx.harborWave(g,{...c,radius:27});harborVfx.harborWave(g,{...c,radius:27},2.2,.9);harborVfx.harborFlood(g,c);harborVfx.lureGlow(g,e,c);harborVfx.harborBite(g,c);harborVfx.harborMaelstrom(g,c);harborVfx.harborAscend(g,e);
  for(let frame=0;frame<300;frame++){c.t+=.025;g.fx.update(.025);if(frame===60)g.gfx.scene.traverse(o=>{if(o.geometry)for(const attr of Object.values(o.geometry.attributes))assert(attr.array.every(Number.isFinite),'effect geometry contains NaN');if(o.instanceMatrix)assert(o.instanceMatrix.array.every(Number.isFinite));});}

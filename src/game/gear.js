@@ -568,6 +568,7 @@ export class Gear {
   // ------------------------------------------------------------------ icons
   /** Data-URL image of the item, rendered with studio lighting (cached). */
   icon(it) {
+    if(['forgegauntlet','forgeboots','forgeoath','oathwrap','branchboots','witnessband','silvermantle'].includes(it.flag))return import.meta.env.BASE_URL+'assets/gear/'+it.flag+'.png';
     const key = [it.base, it.rarity, itemVariant(it), it.legendary ?? ''].join('|');
     if (this.icons.has(key)) return this.icons.get(key);
     this._iconSetup();

@@ -4,6 +4,7 @@ import {incomingDamage,damageGrowth,bossAttack,recoveryFactor} from '../src/game
 import {Player} from '../src/game/player.js';
 import {CLASSES} from '../src/game/classes.js';
 import {makeItem} from '../src/game/items.js';
+import {ENEMY_TYPES} from '../src/game/enemy.js';
 import {portalAvailable,TRANSITIONS} from '../src/game/portals.js';
 import {createPortal} from '../src/game/portal-art.js';
 const noop=()=>{},oldRandom=Math.random;let seed=19;Math.random=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
@@ -24,6 +25,15 @@ for(const cls of Object.keys(CLASSES))for(const level of [6,10,13,16,18]){
  const p=tiers[0],before={damage:p.dmgMul,dr:p.dr,hp:p.maxHp};for(const it of Object.values(p.equip))it.stars=3;p.recalc();assert(p.dmgMul>before.damage);assert(p.dr>before.dr);assert(p.maxHp>=before.hp);
 }
 for(let raw=.1;raw<100;raw+=.1){assert(damageGrowth(raw+.01)>damageGrowth(raw));assert(damageGrowth(raw)<=raw+1e-8);}
+for(const [type,level] of [['boss',6],['stag',10],['ironking',13],['saltqueen',16],['angler',18],['winterabbess',20],['forgeking',22],['oathroland',24]]){
+ const p={level,dr:.30,maxHp:850},e={type,level,T:ENEMY_TYPES[type]};
+ const standard=incomingDamage(120,p,{kind:'heavy',level});
+ const damage=incomingDamage(120,p,bossAttack(e));
+ if(type==='boss'){assert.equal(damage,standard);assert.equal(e.T.hp,3000);}
+ else assert(damage>standard&&damage<p.maxHp*.5,type+' heavy damage matters without a one-hit kill');
+}
+const previousBossHp={stag:20200,blackknight:7900,ironking:33200,saltpriest:12000,saltqueen:53000,hookcaptain:13800,angler:82000,frostgiant:19800,winterabbess:97500,lavagolem:32500,forgeking:120000,oathroland:130000,moontwin_l:27200,moontwin_r:25600};
+for(const [type,enemy] of Object.entries(ENEMY_TYPES))if(enemy.boss&&enemy.episode>=2&&enemy.episode<=8)assert.equal(enemy.hp,previousBossHp[type]*1.5,type+' maximum health gains exactly 50%');
 Math.random=oldRandom;
 {
  const p=Object.create(Player.prototype);let sounds=0;
@@ -41,6 +51,16 @@ Math.random=oldRandom;
  p.woundUntil=0;p.plagueUntil=0;p.hp=1000;p.shield=1000;p.hurt(80,p.pos,{kind:'heavy',level:16});assert.equal(p.hp,1000);assert.equal(p.woundUntil,0,'a successful shield avoids the wound');
  p.shield=0;p.invuln=1;p.hurt(80,p.pos,{kind:'heavy',level:16});assert.equal(p.hp,1000,'dodge invulnerability remains effective');
  p.invuln=0;for(let i=0;i<3;i++)p.hurt(10,p.pos,{kind:'hazard',level:16,erosion:true});assert.equal(p.saltExposure,3);assert(incomingDamage(10,p,{kind:'hazard',level:16,erosion:true})>incomingDamage(10,p,{kind:'hazard',level:16}));assert(Math.abs(recoveryFactor(p)-.46)<1e-8);g.time+=4.1;assert.equal(recoveryFactor(p),1,'safe positioning lets the salt exposure wear off');
+ const breaker=bossAttack({type:'saltqueen',T:ENEMY_TYPES.saltqueen,level:16},'heavy',true);
+ assert.equal(bossAttack({T:ENEMY_TYPES.boss,level:6},'heavy',true).guardBreak,undefined);
+ p.hp=p.maxHp;p.shield=800;p.buffs.divineWings={};p.hurt(80,p.pos,breaker);
+ assert.equal(p.hp,p.maxHp);assert.equal(p.guardBreakUntil,undefined,'an evaded guard break cannot suppress recovery');
+ delete p.buffs.divineWings;
+ const broken=incomingDamage(80,p,breaker);p.hurt(80,p.pos,breaker);
+ assert.equal(p.hp,p.maxHp-Math.round(broken*.35),'a full shield lets 35% of a guard break through');
+ assert(Math.abs(p.shield-(800-broken*.65))<1e-8);
+ const beforeHeal=p.hp;p.heal(100);assert.equal(p.hp-beforeHeal,45);
+ g.time+=6.01;assert.equal(recoveryFactor(p),1,'guard break wears off');
 }
 
 {
@@ -51,9 +71,16 @@ console.log('All five classes × five boss levels × two gear tiers: six majors 
 // Exercise the actual shared minimap draw path for every authored map.
 {
  const {Minimap}=await import('../src/game/minimap.js'),{LEVELS}=await import('../src/game/maps.js'),originalDocument=globalThis.document;
- let calls=0;const ctx={};for(const name of ['clearRect','fillRect','beginPath','arc','fill','moveTo','lineTo','closePath','save','translate','rotate','restore'])ctx[name]=(...args)=>{calls++;for(const v of args)if(typeof v==='number')assert(Number.isFinite(v),name+' finite map coordinates');};
+ let calls=0,strokes=0;const ctx={stroke(){strokes++;}};for(const name of ['clearRect','fillRect','beginPath','arc','fill','moveTo','lineTo','closePath','save','translate','rotate','restore'])ctx[name]=(...args)=>{calls++;for(const v of args)if(typeof v==='number')assert(Number.isFinite(v),name+' finite map coordinates');};
  const canvas={getContext:()=>ctx},caption={};globalThis.document={createElement:()=>({querySelector:s=>s==='canvas'?canvas:caption})};
- try{for(const factory of Object.values(LEVELS)){const spec=factory(),d=spec.def,g={story:{stage:'done',flags:{},second:{},third:{},fourth:{}},run:{mode:'story'},player:{pos:new T.Vector3(d.start.x*4+2,0,d.start.z*4+2),facing:0},enemies:[],npcs:[],level:{spec,w:d.w,h:d.h,def:d,gates:Object.fromEntries(d.gates.map(x=>[x.id,x])),isFloor:(x,z)=>d.g[z][x]!=='#'}};const map=new Minimap(g,{appendChild:noop});map.update(1);assert(caption.textContent.length>0);}}
+ try{for(const factory of Object.values(LEVELS)){
+  const spec=factory(),d=spec.def,waypoint={};
+  const g={story:{stage:'done',flags:{},second:{},third:{},fourth:{},guidance:()=>({x:8,z:12,label:'当前目标'})},run:{mode:'story'},player:{pos:new T.Vector3(d.start.x*4+2,0,d.start.z*4+2),facing:0},enemies:[],npcs:[],level:{spec,w:d.w,h:d.h,def:d,gates:Object.fromEntries(d.gates.map(x=>[x.id,x])),isFloor:(x,z)=>d.g[z][x]!=='#'}};
+  const map=new Minimap(g,{appendChild:noop},waypoint),before=strokes;
+  map.update(1);assert(caption.textContent.length>0);assert(waypoint.hidden);assert.equal(strokes,before);
+  map.update(0,true,true);assert(!waypoint.hidden);assert.match(waypoint.textContent,/当前目标/);assert.equal(strokes,before+2);
+  map.update(0,false,true);assert(waypoint.hidden);assert.equal(strokes,before+2);
+ }}
  finally{globalThis.document=originalDocument;}assert(calls>100);
 }
 console.log('Desktop/touch minimap draw commands use finite coordinates on all ten maps.');

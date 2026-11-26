@@ -2,6 +2,21 @@ import * as THREE from 'three';
 
 export const stickDirection=(x,y)=>{const length=Math.hypot(x,y),strength=Math.min(1,length);return length<0.12?null:{x:(x+y)/Math.SQRT2/length,z:(y-x)/Math.SQRT2/length,strength};};
 
+export function bindTouchAction(button, action) {
+  button.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    action();
+  });
+  // A pointer already activated the control. Keep keyboard and assistive clicks.
+  button.addEventListener('click', e => { if (e.detail === 0 && !e.pointerType) action(); });
+  if (button.tagName !== 'BUTTON') button.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault(); e.stopPropagation();
+    if (!e.repeat) action();
+  });
+}
+
 /** Touch input shares player movement, casting and the existing interaction queue. */
 export class TouchControls {
   constructor(game) {
@@ -18,23 +33,36 @@ export class TouchControls {
     full.onclick=async()=>{try{await document.documentElement.requestFullscreen();await screen.orientation?.lock?.('landscape');}catch{}rotate.querySelector('p').textContent='如未自动旋转，请手动横置手机';};
 
     const joy=el.querySelector('#move-stick'),thumb=joy.querySelector('i');let pointer=null;
-    const release=()=>{pointer=null;this.stick=null;thumb.style.transform='translate(-50%,-50%)';};
+    const release=e=>{
+      if(e&&e.pointerId!==pointer)return;
+      const id=pointer;pointer=null;this.stick=null;
+      if(id!==null&&joy.hasPointerCapture(id))joy.releasePointerCapture(id);
+      thumb.style.transform='translate(-50%,-50%)';
+    };
     this.releaseStick=release;
     const move=e=>{if(e.pointerId!==pointer)return;const r=joy.getBoundingClientRect(),x=(e.clientX-r.left-r.width/2)/(r.width*.34),y=(e.clientY-r.top-r.height/2)/(r.height*.34),l=Math.max(1,Math.hypot(x,y));this.stick=stickDirection(x/l,y/l);thumb.style.transform=`translate(calc(-50% + ${x/l*32}px),calc(-50% + ${y/l*32}px))`;};
-    joy.addEventListener('pointerdown',e=>{e.preventDefault();pointer=e.pointerId;joy.setPointerCapture(pointer);move(e);});
+    joy.addEventListener('pointerdown',e=>{if(pointer!==null||e.button!==0||!this.active())return;e.preventDefault();pointer=e.pointerId;joy.setPointerCapture(pointer);move(e);});
     joy.addEventListener('pointermove',move);for(const type of ['pointerup','pointercancel','lostpointercapture'])joy.addEventListener(type,release);
-    const held=(selector,key,slot)=>{const b=el.querySelector(selector);b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);this[key]=true;this.cast(slot);});for(const type of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(type,()=>this[key]=false);};
+    const held=(selector,key,slot)=>{
+      const b=el.querySelector(selector);let id=null;
+      b.addEventListener('pointerdown',e=>{
+        if(this[key]||e.button!==0||!this.active())return;
+        e.preventDefault();id=e.pointerId;b.setPointerCapture(id);this[key]=true;this.cast(slot);
+      });
+      for(const type of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(type,e=>{if(e.pointerId===id){id=null;this[key]=false;}});
+      b.addEventListener('click',e=>{if(e.detail===0&&!e.pointerType)this.cast(slot);});
+    };
     held('.touch-attack','attack',0);held('.touch-secondary','secondary',1);
-    el.querySelector('.touch-dodge').onclick=()=>this.cast(5);
+    bindTouchAction(el.querySelector('.touch-dodge'),()=>this.cast(5));
     el.querySelector('.touch-interact').onclick=()=>this.interact();
-    this.potions=[...el.querySelectorAll('.touch-potions button')];this.potions.forEach((b,i)=>b.onclick=()=>{if(this.active())game.player.usePotion(i?'mp':'hp');});
+    this.potions=[...el.querySelectorAll('.touch-potions button')];this.potions.forEach((b,i)=>bindTouchAction(b,()=>this.usePotion(i?'mp':'hp')));
     // Suppress compatibility mouse events: a tap must never become a held desktop attack.
     let tap=null;
     game.canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&!game.touchMode)return;e.preventDefault();tap={id:e.pointerId,x:e.clientX,y:e.clientY};game.canvas.setPointerCapture(e.pointerId);});
     game.canvas.addEventListener('pointerup',e=>{if(!tap||e.pointerId!==tap.id)return;e.preventDefault();if(Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<16)this.tap(e.clientX,e.clientY);tap=null;});
     game.canvas.addEventListener('pointercancel',()=>tap=null);
-    window.addEventListener('blur',()=>{release();this.attack=this.secondary=false;});
-    document.addEventListener('visibilitychange',()=>{if(document.hidden){release();this.attack=this.secondary=false;game.save(true);}});
+    window.addEventListener('blur',()=>this.reset());
+    document.addEventListener('visibilitychange',()=>{if(document.hidden){this.reset();game.save(true);}});
     this.vitals=document.createElement('div');this.vitals.className='touch-vitals';this.vitals.innerHTML='<div class="touch-hp"><i></i><b></b></div><div class="touch-mp"><i></i><b></b></div>';game.ui.el.hud.appendChild(this.vitals);
   }
   skin(){
@@ -43,8 +71,8 @@ export class TouchControls {
       const b=this.el.querySelector(selector);b.innerHTML=`<span class="action-art">${p.skills[slot].icon}</span><span class="action-cooldown"></span><small class="action-label">${label}</small>`;
     }
   }
-  reset(){this.releaseStick?.();this.stick=null;this.attack=this.secondary=false;if(this.g.player)this.g.player.manualMove=null;this.el.hidden=true;this.el.querySelector('#move-stick i').style.transform='translate(-50%,-50%)';}
-  active(){const g=this.g;return innerWidth>innerHeight&&g.started&&g.player?.alive&&!g.cinematic&&!g.paused&&!g.ui.panelOpen;}
+  reset(){this.releaseStick();this.attack=this.secondary=false;if(this.g.player)this.g.player.manualMove=null;this.el.hidden=true;}
+  active(){const g=this.g;return innerWidth>innerHeight&&g.started&&g.player?.alive&&!g.loadingLevel&&!g.cinematic&&!g.paused&&!g.ui.inDialogue&&!g.ui.panelOpen;}
   enemy() {
     const g=this.g,p=g.player,valid=e=>e.alive&&e.pos.distanceTo(p.pos)<28&&g.level.clear(p.pos.x,p.pos.z,e.pos.x,e.pos.z,.1);
     if(this.target&&valid(this.target))return this.target;
@@ -53,7 +81,8 @@ export class TouchControls {
   }
   aim(slot) {
     const p=this.g.player,e=slot===5?null:this.enemy();
-    if(e)return {point:e.pos.clone().setY(0),enemy:e};
+    const reach=p.skills?.[slot]?.melee;
+    if(e&&(!this.stick||!reach||p.pos.distanceTo(e.pos)-e.radius<=reach-.4))return {point:e.pos.clone().setY(0),enemy:e};
     const d=this.stick??{x:Math.sin(p.facing),z:Math.cos(p.facing)};
     return {point:p.pos.clone().add(new THREE.Vector3(d.x*10,0,d.z*10)),enemy:null};
   }
@@ -62,30 +91,33 @@ export class TouchControls {
     const {point,enemy}=this.aim(slot);this.g.player.castSlot(slot,point,enemy);
     if(enemy)this.g.ui.setTarget(enemy);
   }
+  usePotion(kind) { if(this.active())this.g.player.usePotion(kind); }
   tap(x,y) {
     const g=this.g;if(!this.active())return;
     g.input.px={x,y};g.input.mouse.set(x/innerWidth*2-1,-y/innerHeight*2+1);g.input.update();
     const hit=g._pickHover();
-    if(hit?.kind){g.player.interactTarget=hit;g.player.queued=null;g.player.moveTo(hit.pos.x,hit.pos.z);}
+    if(hit?.kind)g.queueInteraction(hit);
     else if(hit){this.target=hit;this.cast(0);}
     else {g.player.interactTarget=null;g.player.queued=null;g.player.moveTo(g.input.ground.x,g.input.ground.z);}
   }
   nearby() {
-    const g=this.g;return [...g.npcs,...g.chests.filter(c=>!c.open),...g.loot.filter(l=>l.kind==='item')].filter(o=>o.pos&&o.pos.distanceTo(g.player.pos)<12).sort((a,b)=>a.pos.distanceToSquared(g.player.pos)-b.pos.distanceToSquared(g.player.pos))[0];
+    const g=this.g;return [...g.npcs,...(g.level.interactions??[]),...g.chests.filter(c=>!c.open),...g.loot.filter(l=>l.kind==='item')].filter(o=>o.pos&&o.pos.distanceTo(g.player.pos)<12).sort((a,b)=>a.pos.distanceToSquared(g.player.pos)-b.pos.distanceToSquared(g.player.pos))[0];
   }
   interact() {
     if(!this.active())return;const o=this.nearby();if(!o)return this.g.ui.toast('靠近人物、宝箱或装备后点击交互');
-    this.g.player.interactTarget=o;this.g.player.queued=null;this.g.player.moveTo(o.pos.x,o.pos.z);
+    this.g.queueInteraction(o);
   }
   update() {
     const g=this.g,p=g.player,active=this.active();this.el.hidden=!active;
     p.manualMove=active?this.stick:null;
     const bars=this.vitals.children;for(const [i,value,max]of [[0,p.hp,p.maxHp],[1,p.mp,p.maxMp]]){bars[i].querySelector('i').style.width=Math.max(0,value/max*100)+'%';bars[i].querySelector('b').textContent=`${Math.ceil(value)} / ${max}`;}
-    if(!active){this.attack=this.secondary=false;this.stick=null;this.el.querySelector('#move-stick i').style.transform='translate(-50%,-50%)';return;}
+    if(!active){this.reset();return;}
     if(this.stick){p.stop();p.queued=null;p.interactTarget=null;}
     if(this.attack)this.cast(0);if(this.secondary)this.cast(1);
+    // Held basic attacks keep the hero planted through the gap between swings.
+    if(this.attack&&(p.cds[p.skills[0].id]??0)>0)p.manualMove=null;
     for(const [selector,slot]of [['.touch-attack',0],['.touch-secondary',1],['.touch-dodge',5]]){const b=this.el.querySelector(selector),s=p.skills[slot],cd=p.cds[s.id]??0;b.querySelector('.action-cooldown').textContent=cd>.5?Math.ceil(cd):'';b.classList.toggle('cooling',cd>.5);}
-    const o=this.nearby();const interact=this.el.querySelector('.touch-interact');interact.querySelector('.interact-caption').textContent=o?(o.kind==='npc'?'交谈':o.kind==='chest'?'开启':'拾取'):'交互';interact.setAttribute('aria-label',o?(o.kind==='npc'?'交谈 · ':o.kind==='chest'?'开启 · ':'拾取 · ')+o.name:'附近交互');interact.classList.toggle('nearby',!!o);
+    const o=this.nearby();const interact=this.el.querySelector('.touch-interact');interact.querySelector('.interact-caption').textContent=o?(o.kind==='npc'?'交谈':o.kind==='chest'?'开启':o.kind==='mechanism'?'操作':'拾取'):'交互';interact.setAttribute('aria-label',o?(o.kind==='npc'?'交谈 · ':o.kind==='chest'?'开启 · ':o.kind==='mechanism'?'操作 · ':'拾取 · ')+o.name:'附近交互');interact.classList.toggle('nearby',!!o);
     this.potions[0].querySelector('b').textContent=p.potions.hp;this.potions[1].querySelector('b').textContent=p.potions.mp;
     for(const b of this.potions){b.classList.toggle('cooling',p.potionCd>0);b.dataset.cooldown=p.potionCd>0?Math.ceil(p.potionCd):'';}
     this.el.querySelector('.touch-lock').textContent=this.target?.alive?'锁定：'+this.target.name:'自动锁敌';

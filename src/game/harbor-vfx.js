@@ -1,5 +1,5 @@
 import * as T from 'three';
-const TAU=Math.PI*2,UP=new T.Vector3(0,1,0),V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=x=>Math.max(0,Math.min(1,x));
+const TAU=Math.PI*2,V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=x=>Math.max(0,Math.min(1,x));
 const transparent={transparent:true,depthWrite:false,side:T.DoubleSide};
 const glow=(color,opacity=1)=>new T.MeshBasicMaterial({color,opacity,...transparent,blending:T.AdditiveBlending});
 function mesh(root,geo,mat,p=V()){const m=new T.Mesh(geo,mat);m.position.copy(p);root.add(m);return m;}
@@ -37,7 +37,7 @@ export function hookChain(g,c){
  const core=mesh(hook,new T.ConeGeometry(.24,2,6).rotateX(Math.PI/2),glow(0x5ce8ff,.7),V(0,0,1));
  const matrix=new T.Matrix4(),q=new T.Quaternion(),turn=new T.Euler(),start=c.origin.clone().setY(1.8),end=c.origin.clone().addScaledVector(c.dir,c.length).setY(1.1),p=V();
  g.gfx.flash?.(c.origin,0x328fae,25,.5);
- return timeline(g,root,c.windup+c.active+.35,t=>{const k=t<c.windup?clamp(t/c.windup)*.12:clamp((t-c.windup)/.14),retract=clamp((t-c.windup-c.active)/.35),reach=k*(1-retract);for(let i=0;i<links.count;i++){const f=i/(links.count-1)*reach;p.copy(start).lerp(end,f);p.y-=Math.sin(f*Math.PI)*.65;q.setFromEuler(turn.set(i%2?Math.PI/2:0,Math.atan2(c.dir.x,c.dir.z),0));matrix.compose(p,q,V(1,1,1));links.setMatrixAt(i,matrix);}hook.position.copy(start).lerp(end,reach);hook.rotation.y=Math.atan2(c.dir.x,c.dir.z);hook.scale.setScalar(.7+.3*k);core.material.opacity=.4+.4*Math.sin(t*15)**2;links.instanceMatrix.needsUpdate=true;});
+ return timeline(g,root,c.windup+c.active+.35,t=>{end.copy(c.origin).addScaledVector(c.dir,c.length).setY(1.1);const k=t<c.windup?clamp(t/c.windup)*.12:clamp((t-c.windup)/.14),retract=clamp((t-c.windup-c.active)/.35),reach=k*(1-retract);for(let i=0;i<links.count;i++){const f=i/(links.count-1)*reach;p.copy(start).lerp(end,f);p.y-=Math.sin(f*Math.PI)*.65;q.setFromEuler(turn.set(i%2?Math.PI/2:0,Math.atan2(c.dir.x,c.dir.z),0));matrix.compose(p,q,V(1,1,1));links.setMatrixAt(i,matrix);}hook.position.copy(start).lerp(end,reach);hook.rotation.y=Math.atan2(c.dir.x,c.dir.z);hook.scale.setScalar(.7+.3*k);core.material.opacity=.4+.4*Math.sin(t*15)**2;links.instanceMatrix.needsUpdate=true;});
 }
 export function harborWave(g,c,duration=2.2,delay=0){
  const root=new T.Group();root.position.copy(c.origin);const n=g.low?64:112,rows=5,opening=c.gap??.95,verts=[],uv=[],indices=[];
@@ -64,18 +64,18 @@ export function lureGlow(g,e,c){
 }
 export function harborBite(g,c){
  const root=new T.Group();root.position.copy(c.origin);root.rotation.y=Math.atan2(c.dir.x,c.dir.z);const mat=glow(0x82edec,.8),count=g.low?3:5,blades=[];
- for(let j=0;j<count;j++){const points=[];for(let i=0;i<=22;i++){const a=-Math.PI*.42+i/22*Math.PI*.84,r=7.8-j*.22;points.push(V(Math.sin(a)*r,.5+j*.32,Math.cos(a)*r));}blades.push(ribbon(root,points,.08-j*.008,mat));}
+ for(let j=0;j<count;j++){const points=[];for(let i=0;i<=22;i++){const a=(i/22-.5)*c.angle,r=c.radius-j*.22;points.push(V(Math.sin(a)*r,.5+j*.32,Math.cos(a)*r));}blades.push(ribbon(root,points,.08-j*.008,mat));}
  g.fx.shockwave(c.origin,{r1:10,dur:.45,strength:.025});return timeline(g,root,.55,t=>{mat.opacity=.85*(1-t/.55);root.scale.setScalar(.7+clamp(t/.16)*.3);root.rotation.y=Math.atan2(c.dir.x,c.dir.z)+Math.sin(t/.55*Math.PI)*.14;});
 }
 /** Persistent vortex anticipates its exact 7.5m footprint; collapse is timed to the heavy damage pulse. */
-export function harborMaelstrom(g,c){
+export function harborMaelstrom(g,c,elapsed=0){
  const root=new T.Group();root.position.copy(c.at);const r=c.radius,mat=new T.ShaderMaterial({uniforms:{time:{value:0},charge:{value:0},alpha:{value:1}},...transparent,
  vertexShader:'varying vec2 p;void main(){p=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
  fragmentShader:`varying vec2 p;uniform float time,charge,alpha;void main(){vec2 q=(p-.5)*2.;float r=length(q),a=atan(q.y,q.x);float spiral=pow(.5+.5*sin(a*5.+r*25.-time*8.),5.);float edge=1.-smoothstep(.92,1.,r);vec3 c=mix(vec3(.07,.015,.15),vec3(.55,.17,1.3),spiral*.7+charge*.15);gl_FragColor=vec4(c,edge*(.16+spiral*.42)*alpha);}`});
  mesh(root,new T.PlaneGeometry(r*2,r*2).rotateX(-Math.PI/2),mat,V(0,.16,0));const crown=ring(root,r,glow(0x8e65fc,.7),.2),streams=[];
  for(let j=0;j<(g.low?3:5);j++){const points=[];for(let i=0;i<=48;i++){const k=i/48,a=k*TAU*1.4+j*TAU/5,rr=r*(1-k)*.86;points.push(V(Math.sin(a)*rr,k*7,Math.cos(a)*rr));}streams.push(ribbon(root,points,.065,glow(0x8068de,.38)));}
  const core=mesh(root,new T.IcosahedronGeometry(.65,1),glow(0xb2d9ff,.7),V(0,5,0));g.gfx.flash?.(c.at,0x6955bc,45,1.2,20);
- return timeline(g,root,c.windup+c.active+.35,t=>{const charged=clamp((t-c.windup)/2.8),collapse=clamp((t-c.windup-2.8)/.35),fade=clamp((c.windup+c.active+.35-t)/.5);mat.uniforms.time.value=t;mat.uniforms.charge.value=charged;mat.uniforms.alpha.value=fade;core.position.y=5*(1-collapse)+.5;core.scale.setScalar((.4+charged*.7)*(1-collapse));core.rotation.set(t,t*1.7,0);crown.material.opacity=(.35+charged*.45)*fade;for(const s of streams){s.rotation.y=t*(t<c.windup?.4:1.5);s.scale.y=(t<c.windup?.15+.15*t/c.windup:1)*(1-collapse);s.material.opacity=.42*fade;}if(collapse>0)root.scale.setScalar(1+collapse*.1);});
+ return timeline(g,root,c.windup+c.active+.35-elapsed,local=>{const t=local+elapsed,charged=clamp((t-c.windup)/2.8),collapse=clamp((t-c.windup-2.8)/.35),fade=clamp((c.windup+c.active+.35-t)/.5);mat.uniforms.time.value=t;mat.uniforms.charge.value=charged;mat.uniforms.alpha.value=fade;core.position.y=5*(1-collapse)+.5;core.scale.setScalar((.4+charged*.7)*(1-collapse));core.rotation.set(t,t*1.7,0);crown.material.opacity=(.35+charged*.45)*fade;for(const s of streams){s.rotation.y=t*(t<c.windup?.4:1.5);s.scale.y=(t<c.windup?.15+.15*t/c.windup:1)*(1-collapse);s.material.opacity=.42*fade;}if(collapse>0)root.scale.setScalar(1+collapse*.1);});
 }
 export function harborAscend(g,e,duration=1.4){
  const root=new T.Group();root.position.copy(e.pos);const rings=[ring(root,3.2,glow(0x82dcf1,.65),.2),ring(root,2.3,glow(0x8071e9,.5),.3)],shards=spray(root,g.low?18:36,0x9ff0ff),matrix=new T.Matrix4(),q=new T.Quaternion();g.fx.shockwave(e.pos,{r1:9,dur:duration,strength:.018});

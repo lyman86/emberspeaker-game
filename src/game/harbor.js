@@ -1,19 +1,20 @@
 import * as T from 'three';
-import {bossAttack} from './combat.js';
+import {bossTell,stopBossVoice} from './boss-sounds.js';
+import {advanceBossCast,aimBossCast,bossAttack,bossHasSight,BOSS_RUSH_ANGLE,lockBossRush,releaseBossRush} from './combat.js';
 import {inLane,inSector} from './stag.js';
 import {harborSplash,hookChain,harborWave,harborFlood,lureGlow,harborTelegraph,harborBite,harborMaelstrom,harborAscend} from './harbor-vfx.js';
 const V=(x=0,z=0)=>new T.Vector3(x,0,z),targets=e=>[e.game.player,...e.game.allies??[]].filter(a=>a.alive);
-function hit(e,a,damage,kind='heavy',tide=false){
+function hit(e,a,damage,kind='heavy',tide=false,guardBreak=false){
  const g=e.game;if(g.cinematic||!a.alive||a.invuln>0||a.buffs?.divineWings)return;
  const power=e.type==='angler'?[1.22,1.30,1.38][(e.harbor?.cast?.phase??e.harbor?.phase??1)-1]:1;
  const scale=power*(tide?(g.story.fifth?.ward?.8:1)*(a.has?.('tideboots')?.75:1):1),before=a.hp;
- a.hurt(damage*scale*(a===g.player?1:.6),e.pos,{...bossAttack(e,kind),scale});
+ a.hurt(damage*scale*(a===g.player?1:.6),e.pos,{...bossAttack(e,kind,guardBreak),scale});
  if(tide&&a===g.player&&a.hp<before){a.drenched=Math.min(3,(a.drenchedUntil>g.time?a.drenched??0:0)+1);a.drenchedUntil=g.time+5;}
 }
 export function harborPoise(e,value){
  const s=e.harbor,c=s?.cast;if(!c||c.t>=c.windup||!(c.kind==='lure'||e.type==='hookcaptain'&&c.kind==='hook'))return;
  s.poise=(s.poise??0)+value;if(s.poise<1)return;
- for(const w of c.warnings)w.stop();s.cast=null;s.rest=3.8;s.exposed=3.8;s.poise=0;e.intent='灯囊破裂 · 反击伤害 +25%';e.play('Hit_A',{once:true,restart:true});harborSplash(e.game,e.pos,3);e.game.audio.play('h_lure',e.pos,.6);
+ for(const w of c.warnings)w.stop();stopBossVoice(e);s.cast=null;s.rest=3.8;s.exposed=3.8;s.poise=0;e.intent='灯囊破裂 · 反击伤害 +25%';e.play('Hit_A',{once:true,restart:true});harborSplash(e.game,e.pos,3);e.game.audio.play('h_lure',e.pos,.6);
  if(e.game.player.has?.('tideeye')&&(e.game.player._tideEyeAt??0)<=e.game.time){e.game.player._tideEyeAt=e.game.time+8;e.game.player.gainRes(20);}
  e.game.ui.toast(e.type==='angler'?'引潮灯囊已破 · 趁收招反击':'钩链失衡 · 趁机反击');
 }
@@ -33,20 +34,32 @@ export function harborDamage(e,amount,opts,g){
 }
 function start(e,kind){
  const g=e.game,s=e.harbor,origin=e.pos.clone(),dir=g.player.pos.clone().sub(origin).setY(0).normalize();if(!dir.lengthSq())dir.set(0,0,1);
- const c={kind,origin,dir,at:g.player.pos.clone(),t:0,phase:s.phase,waves:s.phase===3?2:1,windup:{bite:e.type==='angler'?1.15:1.05,hook:1.2,wave:1.5,deluge:1.8,lure:2,maelstrom:2.4}[kind],active:{bite:.3,hook:.35,wave:s.phase===3?3.1:2.2,deluge:4.5,lure:.3,maelstrom:3.2}[kind],recover:kind==='deluge'?1.5:1.3,warnings:[],hit:new Set(),tick:0};
+ const c={kind,origin,dir,at:g.player.pos.clone(),t:0,phase:s.phase,waves:s.phase===3?2:1,windup:{bite:1.02,hook:1.14,wave:1.42,deluge:1.65,lure:1.85,maelstrom:2.28}[kind],active:{bite:.3,hook:.35,wave:s.phase===3?3.1:2.2,deluge:4.5,lure:.3,maelstrom:3.2}[kind],recover:kind==='deluge'?1.04:.91,warnings:[],hit:new Set(),tick:0};
  c.length=22;c.width=3.2;c.radius=27;c.gap=.95;c.gapAngle=Math.atan2(dir.x,dir.z)+Math.PI/3;
- if(kind==='maelstrom'){
-  c.radius=7.5;c.at=g.player.pos.clone();c.warnings.push(harborTelegraph(g,{kind:'disc',origin:c.at,radius:c.radius,duration:c.windup}));harborMaelstrom(g,c);g.audio.play('h_doom',c.at,.85);
- }else if(kind==='deluge'){
-  const side=V(dir.z,-dir.x);c.width=5.2;c.lanes=[-10,0,10].map(n=>({origin:origin.clone().addScaledVector(side,n),dir:dir.clone(),length:32}));
-  for(const l of c.lanes)c.warnings.push(harborTelegraph(g,{kind:'charge',...l,width:c.width,duration:c.windup}));
- }else if(kind==='wave'){
-  c.warnings.push(harborTelegraph(g,{kind:'disc',origin,radius:4,duration:c.windup}));
-  const safe=origin.clone().add(V(Math.sin(c.gapAngle)*10,Math.cos(c.gapAngle)*10));g.fx.glyph(safe,{tex:'magic2',color:[.3,1.2,1.25],r:2.2,dur:c.windup+c.active,spin:0});
- }else c.warnings.push(harborTelegraph(g,{kind:kind==='hook'?'charge':kind==='lure'?'disc':'cleave',origin:kind==='lure'?c.at:origin,dir,radius:kind==='lure'?5.2:8.5,angle:Math.PI*.85,width:c.width,length:c.length,duration:c.windup}));
+ const mark=duration=>{
+  c.at.copy(g.player.pos).setY(0);
+  if(kind==='bite'){
+   c.radius=6.5;c.angle=BOSS_RUSH_ANGLE;
+   lockBossRush(e,c,duration);
+   c.warnings.push(harborTelegraph(g,{kind:'cleave',origin:c.landing,dir,radius:c.radius,angle:c.angle,duration}));
+  }else if(kind==='maelstrom'){
+   c.radius=7.5;c.warnings.push(harborTelegraph(g,{kind:'disc',origin:c.at,radius:c.radius,duration}));harborMaelstrom(g,c,c.t);g.audio.play('h_doom',c.at,.85);
+  }else if(kind==='deluge'){
+   const side=V(dir.z,-dir.x);c.width=5.2;c.lanes=[-10,0,10].map(n=>({origin:origin.clone().addScaledVector(side,n),dir:dir.clone(),length:32}));
+   for(const l of c.lanes)c.warnings.push(harborTelegraph(g,{kind:'charge',...l,width:c.width,duration}));
+  }else if(kind==='wave'){
+   c.warnings.push(harborTelegraph(g,{kind:'disc',origin,radius:4,duration}));
+   const safe=origin.clone().add(V(Math.sin(c.gapAngle)*10,Math.cos(c.gapAngle)*10));g.fx.glyph(safe,{tex:'magic2',color:[.3,1.2,1.25],r:2.2,dur:c.windup+c.active,spin:0});
+  }else{
+   if(kind==='hook')c.length=origin.distanceTo(g.level.displacement(origin,origin.clone().addScaledVector(dir,22),.25));
+   if(kind==='lure'||c.length>.1)c.warnings.push(harborTelegraph(g,{kind:kind==='hook'?'charge':'disc',origin:kind==='lure'?c.at:origin,dir,radius:5.2,width:c.width,length:c.length,duration}));
+  }
+ };
+ aimBossCast(c,{bite:.70,hook:.76,wave:c.windup,deluge:1.02,lure:1.10,maelstrom:1.56}[kind],mark);
  s.cast=c;s.poise=0;e.facing=Math.atan2(dir.x,dir.z);e.playTimed?.(kind==='bite'?'attack':'Spellcast_Raise',c.windup,{restart:true});
- if(kind==='hook'){hookChain(g,c);g.audio.play('h_chain',origin,.7);}if(kind==='wave')harborAscend(g,e,c.windup);if(kind==='lure'){lureGlow(g,e,c);g.audio.play('h_lure',origin,.7);}
- e.intent={bite:'裂颚断潮 · 绕至侧后',hook:'冥锚链刃 · 横移离开锁线',wave:'葬海双潮 · 青色缺口 / 位移穿浪',deluge:'深渊裂流 · 离开三条浪带',lure:'噬魂引灯 · 控制或集中攻击破灯',maelstrom:'葬海钟域 · 离开紫色漩涡'}[kind];
+ if(kind==='hook'){hookChain(g,c);bossTell(e,kind,'h_chain',.7);}if(kind==='wave')harborAscend(g,e,c.windup);if(kind==='lure'){lureGlow(g,e,c);bossTell(e,kind,'h_lure',.7);}
+ if(kind==='maelstrom')bossTell(e,kind,null,.7);
+ e.intent={bite:'追身裂颚 · 破盾 · 落点锁定后横闪',hook:'冥锚链刃 · 横移离开锁线',wave:'葬海双潮 · 青色缺口 / 位移穿浪',deluge:'深渊裂流 · 离开三条浪带',lure:'噬魂引灯 · 控制或集中攻击破灯',maelstrom:'葬海钟域 · 离开紫色漩涡'}[kind];
 }
 function chief(e,dt){
  const g=e.game;if(e.asleep||g.cinematic||!g.player.alive)return true;
@@ -55,8 +68,8 @@ function chief(e,dt){
  if(phase>s.phase){s.phase=phase;g.ui.toast(phase===2?'奥尔古潜潮 · 裂流与葬海钟域':'潮汐之钟急鸣 · 连续潮浪');g.audio.play('h_roar',e.pos,.85);harborAscend(g,e,1.4);const alive=g.enemies.filter(o=>o.alive&&o.tag==='summon'&&o.type==='drowned').length;for(let i=alive;i<2;i++){const p=g.level.nearestFree(e.home.x+(i?8:-8),e.home.z+8,.8);if(p)g.spawnEnemy('drowned',p.x,p.z,{tag:'summon',level:e.level});}}e.phase=s.phase;
  const c=s.cast;
  if(c){
-  c.t+=dt;if(c.t<c.windup)return true;const t=c.t-c.windup;
-  if(!c.fired){c.fired=true;for(const w of c.warnings)w.stop();g.gfx.addShake(c.kind==='maelstrom'?.55:.28);g.audio.play('h_surge',c.origin,.7);
+  advanceBossCast(e,c,dt);if(c.t<c.windup)return true;const t=c.t-c.windup;
+  if(!c.fired){c.fired=true;releaseBossRush(e,c);for(const w of c.warnings)w.stop();g.gfx.addShake(c.kind==='maelstrom'?.55:.28);g.audio.play('h_surge',c.origin,.7);
    if(c.kind==='wave'){g.audio.play('h_impact',c.origin,.55);harborWave(g,c,2.2);if(c.waves===2)harborWave(g,c,2.2,.9);c.previous=[0,0];c.waveHits=[new Set(),new Set()];}
    if(c.kind==='deluge')harborFlood(g,c);
    if(c.kind==='bite'){g.audio.play('h_impact',c.origin,.8);harborBite(g,c);harborSplash(g,c.origin.clone().addScaledVector(c.dir,4),4);}
@@ -75,16 +88,16 @@ function chief(e,dt){
    }else if(c.kind==='deluge'){
     c.tick-=dt;if(c.tick<=0){c.tick=.95;for(const a of targets(e))if(c.lanes.some(l=>inLane(l.origin,l.dir,a.pos,l.length,c.width)))hit(e,a,55,'hazard',true);}
    }else for(const a of targets(e))if(!c.hit.has(a)){
-    const inside=c.kind==='bite'?inSector(c.origin,c.dir,a.pos,8.5+a.radius,Math.PI*.85):c.kind==='hook'?inLane(c.origin,c.dir,a.pos,c.length,c.width):a.pos.distanceTo(c.at)<5.2;
-    if(inside){const hp=a.hp;hit(e,a,c.kind==='hook'?115:145);c.hit.add(a);if(c.kind==='hook'&&a.hp<hp){const toward=c.origin.clone().sub(a.pos).setY(0),distance=toward.length();if(distance>3){toward.setLength(Math.min(4,distance-3));const end=g.level.displacement(a.pos,a.pos.clone().add(toward),a.radius);a.pos.copy(end);}}}
+    const inside=c.kind==='bite'?inSector(c.origin,c.dir,a.pos,c.radius,c.angle):c.kind==='hook'?inLane(c.origin,c.dir,a.pos,c.length*Math.min(1,t/.14),c.width):a.pos.distanceTo(c.at)<5.2;
+    if(inside&&bossHasSight(e,c.kind==='lure'?c.at:c.origin,a.pos)){const hp=a.hp;hit(e,a,c.kind==='hook'?115:145,'heavy',false,c.kind==='bite');c.hit.add(a);if(c.kind==='hook'&&a.hp<hp){const toward=c.origin.clone().sub(a.pos).setY(0),distance=toward.length();if(distance>3){toward.setLength(Math.min(4,distance-3));const end=g.level.displacement(a.pos,a.pos.clone().add(toward),a.radius);a.pos.copy(end);}}}
    }
   }
   if(t>=c.active&&!c.recovering){c.recovering=true;s.exposed=Math.max(s.exposed,c.recover);e.intent='收潮破绽 · 反击伤害 +25%';e.play('Idle_B');}
-  if(t>=c.active+c.recover){s.cast=null;s.rest=e.type==='angler'?(s.phase===3?.6:.9):1.05;}return true;
+  if(t>=c.active+c.recover){s.cast=null;s.rest=s.phase===3?.33:.52;}return true;
  }
  s.rest-=dt;if(s.rest>0){const distance=g.player.pos.distanceTo(e.pos);if(distance>8){e._walk(g.player.pos.x,g.player.pos.z,dt,e.T.speed);e.locomote('Running_A',e.T.speed);}else{e.face(g.player.pos.x,g.player.pos.z);e.play('Idle_B');}return true;}
- if(g.player.pos.distanceTo(e.pos)>18){e._walk(g.player.pos.x,g.player.pos.z,dt,e.T.speed);e.locomote('Running_A',e.T.speed);return true;}
- const rotation=e.type==='hookcaptain'?['hook','bite','hook','bite']:s.phase===1?['hook','bite','lure','wave']:s.phase===2?['deluge','lure','hook','maelstrom','wave','bite']:['wave','maelstrom','lure','hook','deluge','bite'];start(e,rotation[s.index++%rotation.length]);return true;
+ if(g.player.pos.distanceTo(e.pos)>(e.type==='hookcaptain'?21:25)||!bossHasSight(e,e.pos,g.player.pos)){e._walk(g.player.pos.x,g.player.pos.z,dt,e.T.speed);e.locomote('Running_A',e.T.speed);return true;}
+ const rotation=e.type==='hookcaptain'?['hook','bite','hook','bite']:s.phase===1?['hook','bite','lure','wave']:s.phase===2?['deluge','lure','hook','maelstrom','wave','bite']:['wave','maelstrom','lure','hook','deluge','bite'];let kind=rotation[s.index++%rotation.length];if(kind==='hook'&&g.player.pos.distanceTo(e.pos)>22)kind='lure';start(e,kind);return true;
 }
 export function brinePool(g,p,r=2.3,dur=4){
  const at=p.clone();g.fx.glyph(at,{tex:'ring_soft',color:[.2,.6,.65],r,dur,spin:.12});let t=0,tick=0;
