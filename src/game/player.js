@@ -208,7 +208,7 @@ export class Player extends Actor {
   addMaterial(id,n=1) {
     if(!MATERIALS[id]) return;
     this.materials[id]=(this.materials[id]??0)+n;
-    this.game.ui.toast(`获得：${MATERIALS[id].name} ×${n}`);
+    this.game.ui.recordLoot('material',id,n);
     if(!this.materialTutorial) { this.materialTutorial=true; this.game.ui.toast('材料不占装备栏：背包「材料」页可出售，布拉姆处可强化或分解装备'); }
     this.game.save();
   }

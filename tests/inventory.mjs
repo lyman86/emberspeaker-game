@@ -26,7 +26,7 @@ for(const cls of Object.keys(CLASSES)){
 }
 // Pickups and purchases share addItem; failed full-bag acquisitions never queue offers.
 {
- const p=hero(),ui=Object.assign(Object.create(UI.prototype),{game:p.game,gearOffers:[],el:{gearOffer:{hidden:true}},renderGearOffer(it,cmp){this.shown={it,cmp};},toast:noop,refreshStats:noop,refreshBag:noop,refreshShop:noop,_stock:[]});p.game.ui=ui;Object.defineProperty(ui,'panelOpen',{value:false,configurable:true});
+ const p=hero(),ui=Object.assign(Object.create(UI.prototype),{game:p.game,gearOffers:[],el:{gearOffer:{hidden:true,classList:{toggle(name,on){this[name]=on;}}}},renderGearOffer(it,cmp){this.shown={it,cmp};},toast:noop,refreshStats:noop,refreshBag:noop,refreshShop:noop,_stock:[]});p.game.ui=ui;Object.defineProperty(ui,'panelOpen',{value:false,configurable:true});
  const one=plain('staff',[],{ilvl:5}),two=plain('staff',[],{ilvl:10});assert(p.addItem(one));ui.updateGearOffer();assert.equal(ui.shown.it,one);assert(!ui.el.gearOffer.hidden);
  p.moveBag(0,12);ui.resolveGearOffer(true);assert.equal(p.equip.weapon,one);assert(p.bag[12]&&p.bag[12]!==one,'old gear returns to the moved bag slot');
  assert(p.addItem(two));ui.updateGearOffer();ui.resolveGearOffer(false);assert.equal(p.equip.weapon,one);assert(p.bag.includes(two));assert.equal(ui.gearOffers.length,0);
@@ -36,8 +36,28 @@ for(const cls of Object.keys(CLASSES)){
  ui.updateGearOffer();assert(ui.el.gearOffer.hidden);assert.equal(ui.gearOffers.length,0);
  p.bag=Array(40).fill(null);p.addItem(two);p.addItem(bought);ui.updateGearOffer();ui.resolveGearOffer(true);ui.resolveGearOffer(true);assert.equal(p.equip.weapon,two,'a repeated click cannot equip an unseen next offer');
  ui.updateGearOffer();assert.equal(ui.shown.it,bought);
- p.game.enemies=[{alive:true,pos:new T.Vector3(1,0,0)}];ui.updateGearOffer();assert(ui.el.gearOffer.hidden,'a recommendation must not cover combat controls');p.game.enemies=[];ui.updateGearOffer();assert(!ui.el.gearOffer.hidden);
+ ui.resolveGearOffer(false);
+ p.game.enemies=[{alive:true,state:'attack',pos:new T.Vector3(1,0,0)}];assert(p.addItem(unable));
+ ui.updateGearOffer(.033);assert.equal(ui.shown.it,unable);assert(!ui.el.gearOffer.hidden,'combat offers appear on the next UI update');assert(ui.el.gearOffer.classList.compact);
+ p.game.cinematic=true;ui.updateGearOffer(.2);assert(ui.el.gearOffer.hidden);
+ p.game.cinematic=false;ui.updateGearOffer(.2);assert(!ui.el.gearOffer.hidden);
  p.unequip('weapon');assert(!ui.gearOffers.includes(p.bag.find(it=>it===two)),'manual unequipping never creates a new pickup prompt');
+}
+{
+ const p=hero(),totals={},detail={style:{}},card={querySelector:s=>s==='.loot-totals'?totals:detail};
+ const ui=Object.assign(Object.create(UI.prototype),{game:p.game,el:{lootSummary:card}});
+ const legendary=plain('ring',[],{rarity:'legendary'});
+ ui.recordLoot('material','bone',2,0);
+ ui.recordLoot('drop',legendary,1,100);
+ ui.recordLoot('drop',plain('boots'),1,200);
+ ui.recordLoot('material','bone',3,300);
+ ui.recordLoot('gold',null,30,350);
+ ui.updateLootSummary(350);
+ assert.equal(totals.textContent,'掉落装备 ×2 · 材料 ×5 · 金币 +30');
+ assert.equal(detail.textContent,'掉落 · '+legendary.name);
+ ui.updateLootSummary(3851);assert(card.hidden);
+ ui.recordLoot('material','bone',1,4000);ui.updateLootSummary(4000);
+ assert.equal(totals.textContent,'材料 ×1');assert.match(detail.textContent,/×1$/);assert(!card.hidden);
 }
 // Closed rooms/gates: a locally free landing across a barrier is still rejected.
 {
@@ -46,4 +66,4 @@ for(const cls of Object.keys(CLASSES)){
  const p=lootLanding(lv,at,at,{pos:from});assert(p.x<16);assert(!lv.blocked(p.x,p.z,.75));assert(lv.findPath(from.x,from.z,p.x,p.z).length);
  const corner=new T.Vector3(4.1,0,4.1),q=lootLanding(lv,corner,new T.Vector3(3,0,3),{pos:from});assert(!lv.blocked(q.x,q.z,.75));
 }
-console.log('Class-aware enhanced gear comparison, legendary tradeoffs, pickup/shop/full-bag offers, stale/moved item handling, single-card acceptance, combat deferral and closed-gate loot recovery passed.');
+console.log('Class-aware gear comparisons, pickup/shop offers, combat offer latency, cinematic suppression, combined loot updates and closed-gate loot recovery passed.');

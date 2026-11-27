@@ -35,7 +35,13 @@ export class UI {
     this.el.lootTray=h('section','loot-tray','<header><div><small>FIELD SPOILS</small><b>附近战利品 <span></span></b></div><button type="button" aria-expanded="false">展开全部</button></header><div class="loot-grid"></div><p>点击装备，走近拾取</p>');
     this.el.portalCaption=h('div','portal-caption');this.el.portalCaption.hidden=true;this.el.labels.appendChild(this.el.portalCaption);
     this.el.lootTray.hidden=true;this.el.labels.appendChild(this.el.lootTray);this.el.lootGrid=this.el.lootTray.querySelector('.loot-grid');
-    this.gearOffers=[];this.el.gearOffer=h('aside','gear-offer');this.el.gearOffer.hidden=true;this.el.gearOffer.setAttribute('aria-label','新装备推荐');this.el.gearOffer.setAttribute('aria-live','polite');document.body.appendChild(this.el.gearOffer);
+    const feedback=h('div','field-feedback');
+    this.el.lootSummary=h('aside','loot-summary','<b>战利品</b><div class="loot-totals"></div><div class="loot-detail"></div>');
+    this.el.lootSummary.hidden=true;
+    this.el.lootSummary.setAttribute('role','status');
+    this.gearOffers=[];this.el.gearOffer=h('aside','gear-offer');this.el.gearOffer.hidden=true;this.el.gearOffer.setAttribute('aria-label','新装备推荐');this.el.gearOffer.setAttribute('aria-live','polite');
+    feedback.append(this.el.gearOffer,this.el.lootSummary);
+    document.body.appendChild(feedback);
     this.el.lootTray.querySelector('button').onclick=()=>{this.lootExpanded=!this.lootExpanded;this._lootAt=0;};
     this.el.bossDetails=h('div','boss-details','<span class="boss-phase"></span><span class="boss-intent"></span><div class="poise-track"><i></i></div>');this.el.target.appendChild(this.el.bossDetails);
     this.el.bossLine=h('span','boss-line');this.el.bossLine.hidden=true;this.el.bossDetails.appendChild(this.el.bossLine);
@@ -65,6 +71,7 @@ export class UI {
 
   show() {
     this.gearOffers=[];this.gearOfferItem=null;this.el.gearOffer.hidden=true;
+    this.recentLoot=null;this.el.lootSummary.hidden=true;
     this.el.hud.classList.remove('hidden');
     const pl = this.game.player, s = pl.skills;
     this.el.hint.innerHTML = `左键 移动 / ${s[0].name} · 右键 ${s[1].name} · Q W E 技能 · 空格 ${s[5].name} · 1 / 2 药水 · R 大招 · 技能上方 + 强化 · I 背包 · Esc 菜单`;
@@ -170,7 +177,7 @@ export class UI {
     let mode='story',chapter=1;
     const art=[`<circle cx="48" cy="49" r="28"/><path d="M29 59q19-34 38 0M36 29v-8m24 8v-8M48 13v52m-8 7h16"/>`,`<path d="m15 29 22-11 23 11 21-11v54L60 83 37 72 15 83zm22-11v54m23-43v54M25 52l9-7m13 10 8 4m12-14 8-5"/>`,`<path d="m19 35 15 13 14-27 14 27 15-13-7 35H26zM29 80h38M48 46v18M40 55h16"/>`];
     const render=()=>{
-      root.innerHTML=`<header><div class="mode-wordmark">烬语者<small>EMBERSPEAKER</small></div><p>七时之钟 <i>／</i> 选择你的征途</p></header><main><div class="mode-choices">${MODES.map((m,i)=>`<button class="mode-card ${mode===m.id?'on':''}" data-mode="${m.id}" aria-pressed="${mode===m.id}"><svg viewBox="0 0 96 96" aria-hidden="true">${art[i]}</svg><small>${m.en}</small><h2>${m.name}</h2><p>${m.desc}</p><span>${mode===m.id?'已选择':'选择模式'} →</span></button>`).join('')}</div><section class="chapter-picker" aria-label="选择章节" style="--chapter-columns:${Math.min(CHAPTERS.length,8)}">${mode==='story'?'<div class="story-mode-note"><b>已开放 '+CHAPTERS.length+' 集战役</b><span>选择英雄后继续原有存档，或从第一集重新出发。</span></div>':CHAPTERS.map(c=>`<button data-chapter="${c.id}" class="chapter-choice ${chapter===c.id?'on':''}" style="--chapter:${c.color}" aria-pressed="${chapter===c.id}"><small>CHAPTER ${String(c.id).padStart(2,'0')} · Lv.${mode==='boss'?c.bossLevel:c.level}</small><b>${mode==='boss'?c.bossName:c.title}</b><span>${mode==='boss'?c.title:c.feature}</span></button>`).join('')}</section></main><footer><p>${mode==='story'?'故事成长自动保存':mode==='chapter'?'独立挑战 · 对应等级装备 · 不影响故事存档':'独立挑战 · 直接进入 Boss 场地 · 不影响故事存档'}</p><button class="mode-enter">选择英雄 <span>→</span></button></footer>`;
+      root.innerHTML=`<header><div class="mode-wordmark">烬语者<small>EMBERSPEAKER</small></div><p>七时之钟 <i>／</i> 选择你的征途</p></header><main><div class="mode-choices">${MODES.map((m,i)=>`<button class="mode-card ${mode===m.id?'on':''}" data-mode="${m.id}" aria-pressed="${mode===m.id}"><svg viewBox="0 0 96 96" aria-hidden="true">${art[i]}</svg><small>${m.en}</small><h2>${m.name}</h2><p>${m.desc}</p><span>${mode===m.id?'已选择':'选择模式'} →</span></button>`).join('')}</div><section class="chapter-picker" aria-label="选择章节">${mode==='story'?'<div class="story-mode-note"><b>已开放 '+CHAPTERS.length+' 集战役</b><span>选择英雄后继续原有存档，或从第一集重新出发。</span></div>':CHAPTERS.map(c=>`<button data-chapter="${c.id}" class="chapter-choice ${chapter===c.id?'on':''}" style="--chapter:${c.color}" aria-pressed="${chapter===c.id}"><small>CHAPTER ${String(c.id).padStart(2,'0')} · Lv.${mode==='boss'?c.bossLevel:c.level}</small><b>${mode==='boss'?c.bossName:c.title}</b><span>${mode==='boss'?c.title:c.feature}</span></button>`).join('')}</section></main><footer><p>${mode==='story'?'故事成长自动保存':mode==='chapter'?'独立挑战 · 对应等级装备 · 不影响故事存档':'独立挑战 · 直接进入 Boss 场地 · 不影响故事存档'}</p><button class="mode-enter">选择英雄 <span>→</span></button></footer>`;
       for(const b of root.querySelectorAll('[data-mode]'))b.onclick=()=>{mode=b.dataset.mode;this.game.audio.play('ui');render();};
       const chapterButtons=root.querySelectorAll('[data-chapter]');
       for(const button of chapterButtons)button.onclick=()=>{
@@ -366,24 +373,28 @@ export class UI {
   }
 
   offerGear(it) {
-    if(!this.game.player.compareGear(it).upgrade)return;
-    this._gearOfferAt=0;this.gearOffers??=[];if(!this.gearOffers.includes(it)){this.gearOffers.push(it);if(this.game.enemies.some(e=>e.alive&&!e.asleep&&e.pos.distanceTo(this.game.player.pos)<18))this.toast('发现更好装备：'+it.name+' · 脱离战斗后可选择装备');}
+    if(this.gearOffers.includes(it)||!this.game.player.compareGear(it).upgrade)return;
+    this.gearOffers.push(it);
+    this._gearOfferAt=0;
   }
 
   updateGearOffer(dt=1) {
     this._gearOfferAt=(this._gearOfferAt??0)-dt;if(this._gearOfferAt>0)return;this._gearOfferAt=.2;
     const g=this.game,p=g.player,card=this.el.gearOffer;
-    this.gearOffers=(this.gearOffers??[]).filter(it=>p.bag.includes(it)&&p.compareGear(it).upgrade);
+    this.gearOffers=this.gearOffers.filter(it=>p.bag.includes(it)&&p.compareGear(it).upgrade);
     const it=this.gearOffers[0];
-    const danger=g.enemies.some(e=>e.alive&&!e.asleep&&e.pos.distanceTo(p.pos)<18);
-    const blocked=!it||!p.alive||g.cinematic||g.paused||g.loadingLevel||g.runFinished||this.drag||danger||(this.panelOpen&&!this.shopMode);
+    const blocked=!it||!p.alive||g.cinematic||g.paused||g.loadingLevel||g.runFinished||this.drag||(this.panelOpen&&!this.shopMode);
     card.hidden=!!blocked;if(blocked){this.gearOfferItem=null;return;}
-    if(this.gearOfferItem===it)return;this.gearOfferItem=it;this.renderGearOffer(it,p.compareGear(it));
+    const compact=g.touchMode||g.enemies.some(e=>e.alive&&!e.asleep&&e.pos.distanceToSquared(p.pos)<18**2);
+    card.classList.toggle('compact',!!compact);
+    if(this.gearOfferItem===it&&this.gearOfferCount===this.gearOffers.length)return;
+    this.gearOfferItem=it;this.gearOfferCount=this.gearOffers.length;
+    this.renderGearOffer(it,p.compareGear(it));
   }
 
   renderGearOffer(it,cmp) {
     const card=this.el.gearOffer;
-    card.innerHTML=`<header><small>GEAR DISCOVERED</small><span>适合${this.game.player.C.name}的新装备</span></header><div class="gear-offer-item"><div class="gear-offer-art">${this.icon(it)}</div><div><b style="color:${RARITY[it.rarity].color}">${it.name}</b><p>${SLOT_NAMES[it.slot]} · Lv.${it.ilvl}${it.stars?' · '+'★'.repeat(it.stars):''}</p><p>替换：${cmp.current?.name??'当前空位'}</p></div></div>${this.gearComparisonHtml(cmp)}<footer><button type="button" class="equip-new">立即装备</button><button type="button" class="keep-new">暂不装备</button></footer><small class="gear-offer-remaining">${this.gearOffers.length>1?'另有 '+(this.gearOffers.length-1)+' 件待比较 · ':''}装备已放入背包，可稍后选择</small>`;
+    card.innerHTML=`<header><span>适合${this.game.player.C.name}的新装备</span></header><div class="gear-offer-item"><div class="gear-offer-art">${this.icon(it)}</div><div><b style="color:${RARITY[it.rarity].color}">${it.name}</b><p>${SLOT_NAMES[it.slot]} · Lv.${it.ilvl}${it.stars?' · '+'★'.repeat(it.stars):''}</p><p>替换：${cmp.current?.name??'当前空位'}</p></div></div>${this.gearComparisonHtml(cmp)}<footer><button type="button" class="equip-new">立即装备</button><button type="button" class="keep-new">暂不装备</button></footer><small class="gear-offer-remaining">${this.gearOffers.length>1?'另有 '+(this.gearOffers.length-1)+' 件待比较 · ':''}装备已放入背包，可稍后选择</small>`;
     card.querySelector('.equip-new').onclick=()=>this.resolveGearOffer(true);
     card.querySelector('.keep-new').onclick=()=>this.resolveGearOffer(false);
   }
@@ -657,6 +668,40 @@ export class UI {
     setTimeout(() => d.remove(), 3300);
   }
 
+  recordLoot(kind, value, count=1, now=performance.now()) {
+    if(!this.recentLoot||now>=this.recentLoot.until) {
+      this.recentLoot={drop:0,pickup:0,material:0,gold:0,potion:0,materials:new Map(),highlight:null};
+    }
+    const loot=this.recentLoot;
+    loot[kind]+=count;
+    if(kind==='material')loot.materials.set(value,(loot.materials.get(value)??0)+count);
+    if(kind==='drop'||kind==='pickup'){
+      const rarity=value.apex?Infinity:RARITY[value.rarity].mult;
+      if(!loot.highlight||rarity>=loot.highlight.rarity)loot.highlight={kind,item:value,rarity};
+    }
+    loot.until=now+3500;
+    loot.dirty=true;
+  }
+
+  updateLootSummary(now=performance.now()) {
+    const card=this.el.lootSummary,loot=this.recentLoot;
+    if(!loot||now>=loot.until||!this.game.player.alive||this.game.cinematic||this.game.runFinished){
+      card.hidden=true;
+      return;
+    }
+    if(loot.dirty){
+      const totals=[loot.drop&&`掉落装备 ×${loot.drop}`,loot.pickup&&`拾取装备 ×${loot.pickup}`,loot.material&&`材料 ×${loot.material}`,loot.gold&&`金币 +${loot.gold}`,loot.potion&&`药水 ×${loot.potion}`];
+      card.querySelector('.loot-totals').textContent=totals.filter(Boolean).join(' · ');
+      const detail=card.querySelector('.loot-detail'),best=loot.highlight;
+      const materials=[...loot.materials].slice(0,3).map(([id,n])=>`${MATERIALS[id].name} ×${n}`);
+      if(loot.materials.size>3)materials.push(`另有 ${loot.materials.size-3} 种`);
+      detail.textContent=best?`${best.kind==='drop'?'掉落':'拾取'} · ${best.item.name}`:materials.join(' · ');
+      detail.style.color=best?(best.item.apex?'#b8f5ff':RARITY[best.item.rarity].color):'';
+      loot.dirty=false;
+    }
+    card.hidden=false;
+  }
+
   prompt(text, target=null) {
     const button=this.el.prompt;
     this.promptTarget=text?target:null;
@@ -743,6 +788,7 @@ export class UI {
     for (const n of this.numbers) n.el.remove();
     this.numbers.length = 0;
     this.el.portalCaption.hidden = this.el.lootTray.hidden = this.el.gearOffer.hidden = true;
+    this.recentLoot=null;this.el.lootSummary.hidden=true;
     this.minimap.update(0,this.guideEnabled);
   }
 
@@ -817,6 +863,7 @@ export class UI {
       n.el.style.opacity = k > 0.6 ? 1 - (k - 0.6) / 0.4 : 1;
     }
     this.updateGearOffer(dt);
+    this.updateLootSummary();
     this.minimap.update(dt,this.guideEnabled);
     const portal=[...g.level.portals?.values()??[]].filter(p=>p.root.position.distanceTo(pl.pos)<11).sort((a,b)=>a.root.position.distanceToSquared(pl.pos)-b.root.position.distanceToSquared(pl.pos))[0];
     const caption=this.el.portalCaption;caption.hidden=!portal||g.cinematic||this.panelOpen;

@@ -491,7 +491,8 @@ class Game {
     label.addEventListener('click', (e) => { e.stopPropagation(); if (e.button === 0 && this.player.alive && !this.cinematic) { this.player.interactTarget = l; this.player.moveTo(l.pos.x, l.pos.z); } });
     this.loot.push(l);
     if (!near) {
-      if (item.rarity === 'legendary') { this.audio.play('legendary', at); this.ui.toast((item.apex?'远古圣遗现世：':'传奇物品掉落：') + item.name); this.gfx.flash(at, 0xff9a40, 260, 0.9, 18); }
+      this.ui.recordLoot('drop',item);
+      if (item.rarity === 'legendary') { this.audio.play('legendary', at); this.gfx.flash(at, 0xff9a40, 260, 0.9, 18); }
       else if (item.rarity === 'rare') this.audio.play('raredrop', at, 0.8);
     } else this.audio.play('itemdrop', at, 0.7);
     return l;
@@ -501,7 +502,7 @@ class Game {
     if(!this.loot.includes(l))return false;
     if (!this.player.addItem(l.item)) { this.ui.toast('背包已满'); this.audio.play('denied'); return; }
     this.audio.play('pickup');
-    this.ui.number(this.player.pos, l.item.name, 'info');
+    this.ui.recordLoot('pickup',l.item);
     l.mesh.removeFromParent(); l.label.remove(); this.ui.hideTip();
     this.loot.splice(this.loot.indexOf(l), 1);
     this.ui.refreshBag();
@@ -532,8 +533,8 @@ class Game {
         const d = l.mesh.position.distanceTo(pl.pos);
         if (pl.alive && d < 5) l.mesh.position.lerp(pl.pos, Math.min(1, dt * (9 - d)));
         if (pl.alive && d < 1.3) {
-          if (l.kind === 'gold') { const v = Math.round(l.value * (1 + pl.stats.gold / 100)); pl.gold += v; this.audio.play('coin'); this.ui.number(pl.pos, '+' + v + ' 金币', 'info'); }
-          else { pl.potions[l.kind]++; this.audio.play('pickup'); this.ui.number(pl.pos, l.kind === 'hp' ? '生命药水' : pl.C.res.name + '药水', l.kind === 'hp' ? 'heal' : 'info'); }
+          if (l.kind === 'gold') { const v = Math.round(l.value * (1 + pl.stats.gold / 100)); pl.gold += v; this.audio.play('coin'); this.ui.recordLoot('gold',null,v); }
+          else { pl.potions[l.kind]++; this.audio.play('pickup'); this.ui.recordLoot('potion'); }
           l.mesh.removeFromParent(); this.loot.splice(i, 1); this.save(); continue;
         }
         l.mesh.rotation.y += dt * 1.5;
@@ -673,7 +674,7 @@ class Game {
   setPaused(paused) {
     this.paused = paused;
     this.input.swallow();
-    if (paused) { this.ui.el.gearOffer.hidden=true;this.ui.gearOfferItem=null;this.touch?.reset(); }
+    if (paused) { this.ui.el.gearOffer.hidden=true;this.ui.el.lootSummary.hidden=true;this.ui.gearOfferItem=null;this.touch?.reset(); }
     this.refreshActivity();
   }
 
