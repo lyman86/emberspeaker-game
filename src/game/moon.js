@@ -1,25 +1,27 @@
 import * as T from 'three';
-import {aimBossCast,advanceBossCast,bossAttack,bossHasSight,lockBossRush,BOSS_RUSH_ANGLE,releaseBossRush} from './combat.js';
+import {aimBossCast,advanceBossCast,bossAttack,bossHasSight} from './combat.js';
 import {bossTell,stopBossVoice} from './boss-sounds.js';
 import {MOON_RINGS} from './moon-maps.js';
-import {frost,shadow,safe,moonTrace,moonSweep,oathPhantom} from './moon-vfx.js';
+import {frost,shadow,safe,moonTrace,moonSweep,oathCurtain,oathBladeTrail,oathEdge,oathSuspendedBlades} from './moon-vfx.js';
 
 export const MOON_FOLEY=['ms_signal','ms_echo','ms_step','ms_elf','ms_shade','ms_witch','ms_warden','ms_twin','ms_blade','ms_break','ms_prayer','ms_impact','ms_return','ms_trial'];
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const ringPositions=MOON_RINGS.map(([x,z])=>V(x*4+2,0,z*4+2));
 const rotation=[
- ['kneel','return','kneel','return'],
- ['mirror','oath','return','kneel'],
- ['trial','kneel','oath','mirror'],
+ ['edict','refraction','seizure'],
+ ['curtain','seizure','refraction','edict'],
+ ['verdict','refraction','curtain','seizure','edict'],
 ];
 const spells={
- kneel:{wind:1.36,rest:1.42,active:.19,anim:'oathCleave',cue:'ms_blade'},
- return:{wind:1.25,rest:1.4,active:.79,anim:'oathReturn',cue:'ms_return'},
- mirror:{wind:1.56,rest:1.85,active:.51,anim:'oathReturn',cue:'ms_twin'},
- oath:{wind:2.35,rest:1.78,active:.24,anim:'oathChant',cue:'ms_prayer'},
- trial:{wind:1.65,rest:2.68,active:1.36,anim:'oathTrial',cue:'ms_trial'},
+ edict:{name:'缄名反刃 · 横移闪避，亮戒时慎攻',wind:.42,rest:.77,active:.24,cue:'ms_blade'},
+ refraction:{name:'折影穿刺 · 侧移离开折射线',wind:.48,rest:.72,active:.67,cue:'ms_return'},
+ seizure:{name:'瞬步夺印 · 躲开拔刀，踩亮印破招',wind:.48,rest:.81,active:2.40,cue:'ms_prayer'},
+ curtain:{name:'回燕刀幕 · 穿过两道刀幕的缺口',wind:.52,rest:.76,active:2.16,cue:'ms_twin'},
+ verdict:{name:'三影终审 · 连躲三次追斩',wind:.58,rest:1.10,active:1.86,cue:'ms_trial'},
 };
-export const onOathRing=p=>ringPositions.some(at=>Math.hypot(at.x-p.x,at.z-p.z)<=4.5);
+const sealRadius=2.6, sealHold=.20, sealRelease=2.13, sealLead=.60, curtainTravel=1.24, curtainDelay=.92;
+const verdictGap=.80, verdictLead=.60;
+const near=(a,b,r)=>Math.hypot(a.x-b.x,a.z-b.z)<=r;
 const canSee=(e,at,p)=>bossHasSight(e,at,p);
 const arena=p=>p.x>=60&&p.x<100&&p.z>=36&&p.z<72;
 const direction=(a,b)=>{
@@ -34,16 +36,11 @@ function inLane(p,{origin,dir,length,width}){
  return depth>=0&&depth<=length&&Math.abs(x*dir.z-z*dir.x)<=width/2;
 }
 
-function inFan(p,origin,dir,r,angle){
- const x=p.x-origin.x,z=p.z-origin.z,d=Math.hypot(x,z);
- return d<=r&&(d<.01||(x*dir.x+z*dir.z)/d>=Math.cos(angle));
-}
-
 function hit(e,origin,damage,check,options={}){
  const g=e.game,attack=bossAttack(e,options.kind??'heavy',options.break);
  if(attack)attack.scale=options.scale??1;
  for(const a of [g.player,...g.allies]){
-  if(a.alive&&!(a.invuln>0)&&check(a.pos))a.hurt(damage*(a===g.player?1:.65),origin,attack);
+  if(a.alive&&!(a.invuln>0)&&check(a.pos,a))a.hurt(damage*(a===g.player?1:.65),origin,attack);
  }
 }
 
@@ -52,77 +49,132 @@ function lane(e,origin,dir,length,width){
 }
 const warn=(e,c,options)=>c.visuals.push(moonTrace(e.game,options));
 
-function lockOath(e,c,lead){
- const g=e.game;
- if(c.kind==='kneel'){
-  lockBossRush(e,c,lead);
-  c.bootsRisk=inFan(g.player.pos,c.landing??c.origin,c.dir,5.9,BOSS_RUSH_ANGLE*.5);
-  warn(e,c,{origin:c.landing??c.origin,dir:c.dir,width:5.9,seconds:lead,mode:2,angle:BOSS_RUSH_ANGLE*.5,color:[1.8,.52,.72]});
- }else if(c.kind==='return'){
-  const l=lane(e,c.origin,c.dir,27,3.25);
-  const origin=l.origin.clone().addScaledVector(l.dir,l.length);
-  c.lanes=[l,{...l,origin,dir:l.dir.clone().negate(),width:4.65}];
-  warn(e,c,{...l,seconds:lead,color:frost});
-  warn(e,c,{...c.lanes[1],seconds:lead+.53,color:shadow,phase:1});
- }else if(c.kind==='mirror'){
-  const target=g.player.pos.clone().setY(0);
-  c.lanes=[target.x<80?V(94,0,41):V(66,0,41),target.x<80?V(66,0,66):V(94,0,66)].map(o=>lane(e,o,direction(o,target),30,3.9));
-  c.lanes.forEach(l=>{
-   warn(e,c,{...l,seconds:lead,color:shadow});
-   c.visuals.push(oathPhantom(g,e,l.origin,l.dir,lead+.19));
-  });
-  lockBossRush(e,c,lead);
-  warn(e,c,{origin:c.landing??c.origin,dir:c.dir,width:4.8,seconds:lead+.26,mode:2,angle:1.03,color:frost});
- }
- still(e,c);
+function nearestSeal(pos){
+ return ringPositions.reduce((a,b)=>a.distanceToSquared(pos)<=b.distanceToSquared(pos)?a:b);
 }
 
-export function trialLanes(side){
- const groups=side>0?[[60,64],[70,75],[82,89]]:[[65,72],[78,84],[91,100]];
- return groups.map(([x,y])=>({origin:V((x+y)/2,0,36),dir:V(0,0,1),length:36,width:y-x}));
+function bladeMotion(e,c,dir,clip,lead,beat){
+ c.dir.copy(dir);still(e,c);
+ e.playTimed(clip,lead,{fade:.065});
+ c.beats.push(beat);
+}
+
+// Lock movement and the damage footprint together. Decorations can shorten the step.
+function flank(e,c,target,angle,reach,seconds){
+ const dir=direction(e.pos,target).applyAxisAngle(V(0,1),angle);
+ const to=e.pos.clone().addScaledVector(dir,reach);
+ to.x=T.MathUtils.clamp(to.x,61.6,98.4);to.z=T.MathUtils.clamp(to.z,37.6,70.4);
+ const end=e.game.level.displacement(e.pos,to,e.radius);
+ if(!canSee(e,end,target)||end.distanceTo(target)<2.8)return e.pos.clone();
+ if(end.distanceToSquared(e.pos)>.36)warn(e,c,{origin:end,width:1.15,mode:1,seconds,color:frost});
+ return end;
+}
+
+function nightStep(e,end){
+ if(end.distanceToSquared(e.pos)<.36)return;
+ const {fx,low}=e.game;
+ if(e.model&&!low)fx.afterimage(e,[.36,.72,1.28],.22);
+ fx.bolt(e.pos.clone().setY(.69),end.clone().setY(.69),{color:frost,dur:.11,width:.085,branches:0});
+ e.pos.copy(end);
+ if(e.root)e.root.rotation.y=e.facing;
+}
+
+function linedHit(e,l,damage,color,scale,guardBreak=false,struck=null){
+ oathEdge(e.game,l,color);
+ hit(e,l.origin,damage,(p,a)=>inLane(p,l)&&(!struck||!struck.has(a)&&struck.add(a)),{scale,break:guardBreak});
+}
+
+function lockVerdict(e,c,index,lead){
+ const g=e.game,target=g.player.pos.clone().setY(0),beat=verdictGap*index;
+ const end=flank(e,c,target,index===1?-1.22:1.22,6,lead);
+ const dir=direction(end,target);
+ const lanes=[lane(e,end,dir,end.distanceTo(target)+3.3,index===2?3.1:2.8)];
+ if(index===2){
+  const ghostDir=dir.clone().applyAxisAngle(V(0,1),1.2);
+  const ghost=g.level.displacement(target,target.clone().addScaledVector(ghostDir,-5.25),.18);
+  lanes.push(lane(e,ghost,ghostDir,ghost.distanceTo(target)+3.4,2.65));
+ }
+ c.slash={end,lanes};
+ e.intent=index===2?'终审 · 交叉追斩，避开两条剑路':`终审 · 第 ${index+1} 刃，横移出剑路`;
+ bladeMotion(e,c,dir,index===1?'oathBackCut':'oathVerdict',lead,beat);
+ for(const l of lanes){
+  warn(e,c,{...l,seconds:lead,color:shadow});
+  c.visuals.push(oathSuspendedBlades(g,l,lead));
+ }
 }
 
 function beginOath(e,kind){
  const g=e.game,s=e.moon,spec=spells[kind],goal=g.player.pos;
  const c=s.cast={kind,t:0,windup:spec.wind,origin:e.pos.clone().setY(0),dir:direction(e.pos,goal),
-  active:spec.active,rest:spec.rest,visuals:[],events:new Set(),poise:0};
- still(e,c);e.playTimed(spec.anim,spec.wind,{fade:.12});
- e.intent={kneel:'追誓重斩',return:'断月回刃',mirror:'替身换位',oath:'缄名誓阵 · 誓印内安全 / 可打断',trial:'空座终审 · 两拍落刃'}[kind];
- c.audio=bossTell(e,kind,spec.cue,.81);
- if(kind==='oath'){
-  c.center=V(80,0,54);
-  // Floor mask leaves openings underneath the four inlaid rings.
-  c.visuals.push(oathWard(g,c.windup));
-  for(const p of ringPositions){
-   warn(e,c,{origin:p,width:4.5,seconds:c.windup,mode:1,color:safe});
-  }
- }else if(kind==='trial'){
-  const side=goal.x<80?-1:1;
-  c.lanes=trialLanes(side);c.follow=trialLanes(-side);
-  for(const l of c.lanes)warn(e,c,{...l,seconds:c.windup,color:[1.8,.53,.83]});
-  for(const l of c.follow)warn(e,c,{...l,seconds:c.windup+1.0,color:shadow,phase:1});
- }else aimBossCast(c,kind==='kneel'?.68:kind==='mirror'?.93:.95,lead=>lockOath(e,c,lead));
+  active:spec.active,rest:spec.rest,visuals:[],events:new Set(),beats:[]};
+ oathBladeTrail(e,c,c.beats);
+ e.intent=spec.name;
+ c.audio=bossTell(e,kind,spec.cue,.87);
+ switch(kind){
+ case 'edict': {
+  const end=flank(e,c,goal,.67,5,c.windup);
+  const strike=lane(e,end,direction(end,goal),end.distanceTo(goal)+3,2.9);
+  c.slash={end,lanes:[strike]};
+  bladeMotion(e,c,strike.dir,'oathParry',c.windup,0);
+  warn(e,c,{...strike,seconds:c.windup,color:shadow});
+  g.fx.glyph(c.origin,{tex:'magic1',color:frost,r:2,dur:c.windup,spin:-1.65});
+  break;
+ }
+ case 'refraction': {
+  const candidates=ringPositions.filter(at=>canSee(e,c.origin,at)&&canSee(e,at,goal)&&at.distanceTo(c.origin)>2.2);
+  const mirror=candidates.reduce((best,at)=>!best||at.distanceToSquared(goal)<best.distanceToSquared(goal)?at:best,null);
+  const dir=direction(c.origin,mirror??goal);
+  c.lanes=[lane(e,c.origin,dir,mirror?c.origin.distanceTo(mirror)+.15:c.origin.distanceTo(goal)+3.5,2.55)];
+  if(mirror)c.lanes.push(lane(e,mirror,direction(mirror,goal),mirror.distanceTo(goal)+3.5,2.85));
+  const distance=Math.min(6,c.lanes[0].length*.62,Math.max(0,e.pos.distanceTo(goal)-3));
+  c.end=g.level.displacement(e.pos,e.pos.clone().addScaledVector(dir,distance),e.radius);
+  c.risk=c.lanes[1]&&inLane(goal,c.lanes[1]);c.struck=new Set();
+  bladeMotion(e,c,dir,'oathThrust',c.windup,0);
+  c.lanes.forEach((l,i)=>warn(e,c,{...l,seconds:c.windup+i*.42,color:i?shadow:frost}));
+  if(c.lanes[1])warn(e,c,{origin:mirror,width:1.5,seconds:c.windup+.42,mode:1,color:frost});
+  break;
+ }
+ case 'seizure': {
+  c.seal=nearestSeal(goal);c.held=0;c.sealProgress=0;
+  const end=flank(e,c,goal,-.88,5,c.windup);
+  const strike=lane(e,end,direction(end,goal),end.distanceTo(goal)+2.6,2.60);
+  c.slash={end,lanes:[strike]};
+  bladeMotion(e,c,strike.dir,'oathBackCut',c.windup,0);
+  warn(e,c,{...strike,seconds:c.windup,color:shadow});
+  warn(e,c,{origin:c.seal,width:sealRadius,seconds:c.windup+sealRelease,mode:1,color:safe});
+  g.fx.glyph(c.seal,{tex:'magic2',color:safe,r:2.1,dur:c.windup+sealRelease,spin:-.9});
+  g.fx.pillar(c.seal,'ice',g.low?7:17,3.2);
+  break;
+ }
+ case 'curtain': {
+  const start=goal.z<54?38:70;
+  c.walls=[start,108-start].map((z,i)=>({z0:z,z1:108-z,delay:i*curtainDelay,
+   visual:null,struck:new Set()}));
+  showCurtain(e,c,c.walls[0],goal.x,c.windup);
+  break;
+ }
+ case 'verdict':
+  lockVerdict(e,c,0,c.windup);
+  break;
+ }
 }
 
-function oathWard(g,duration){
- const root=new T.Mesh(new T.PlaneGeometry(40,36).rotateX(-Math.PI/2),new T.ShaderMaterial({
-  transparent:true,depthWrite:false,side:T.DoubleSide,
-  uniforms:{k:{value:0}},
-  vertexShader:'varying vec2 p;void main(){p=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader:`varying vec2 p;uniform float k;void main(){float d=length(abs(p)-vec2(10.,8.));if(d<=4.5)discard;float s=.5+.5*sin((p.x+p.y)*2.9-k*7.);float rim=exp(-(d-4.5)*7.);gl_FragColor=vec4(.25+rim*.35,.096+rim*.16,.45+rim*.2,.105+.1*s*k+.22*rim);}`,
- }));
- root.position.set(80,.078,54);root.renderOrder=4;g.gfx.scene.add(root);let t=0,removed=false;
- const stop=()=>{if(removed)return;removed=true;root.removeFromParent();root.geometry.dispose();root.material.dispose();};
- g.fx.add(dt=>{if(removed)return false;if(g.cinematic)return true;t+=dt;root.material.uniforms.k.value=t/duration;return t<duration;},stop);
- return {stop};
+function showCurtain(e,c,wall,x,lead){
+ const middle=T.MathUtils.clamp(x,65,95);
+ wall.gap=[middle-3.1,middle+3.1];
+ wall.visual=oathCurtain(e.game,60,100,wall.gap,wall.z0);
+ c.visuals.push(wall.visual);
+ const dir=V(0,0,Math.sign(wall.z1-wall.z0));
+ const beat=wall.delay;
+ warn(e,c,{origin:V(middle,0,wall.z0),dir,width:6.2,length:32,seconds:lead,color:safe});
+ bladeMotion(e,c,dir,beat?'oathBackCut':'oathDraw',lead,beat);
 }
 
-function cut(e,c,at,r,angle,damage,guardBreak){
- const g=e.game,turn=Math.atan2(c.dir.x,c.dir.z);
- g.fx.slash(at,turn,{color:frost,r,dur:.39,arc:angle*2,y:.98,tilt:.21});
- g.fx.slash(at,turn,{color:shadow,r:r*1.03,dur:.47,arc:angle*2,y:.62,tilt:.24});
- g.audio.play('ms_impact',at,.85);g.gfx.addShake(.23);g.gfx.flash?.(at,0x879fe9,34,.37);
- hit(e,at,damage,p=>inFan(p,at,c.dir,r,angle)&&canSee(e,at,p),{break:guardBreak,scale:.83});
+function sealBurst(g,point,r,voice='ms_break'){
+ g.fx.shockwave(point,{r1:r,dur:.43,strength:.018});
+ g.fx.pillar(point,'ice',g.low?12:25,5);
+ g.gfx.flash?.(point,0xa99af5,64,.45);g.gfx.addShake(.23);
+ g.audio.play(voice,point,.86);
 }
 
 function volley(e,c,lanes,damage,color,scale,guardBreak=false){
@@ -133,35 +185,100 @@ function volley(e,c,lanes,damage,color,scale,guardBreak=false){
  hit(e,origin,damage,p=>lanes.some(l=>inLane(p,l)),{scale,break:guardBreak});
 }
 
-function oathTick(e,c){
- const g=e.game,elapsed=c.t-c.windup;
+function oathTick(e,c,dt){
+ const g=e.game,p=g.player,elapsed=c.t-c.windup;
+ if(c.kind==='seizure'&&elapsed<sealRelease){
+  c.held=near(p.pos,c.seal,sealRadius)&&p.pos.y<.8?c.held+dt:0;
+  c.sealProgress=Math.min(1,c.held/sealHold);
+  if(c.held>=sealHold){breakOath(e,e.moon,[e],'誓印已夺回 · 趁罗兰失衡反击');return;}
+ }
  if(elapsed<0)return;
- const event=(key,t,fn)=>{if(elapsed>=t&&!c.events.has(key)){c.events.add(key);fn();}};
- if(c.kind==='kneel')event('cut',0,()=>{
-  releaseBossRush(e,c);
-  const p=g.player;
-  if(c.bootsRisk&&p.has?.('branchboots')&&(p._branchBootAt??0)<=g.time&&!inFan(p.pos,c.origin,c.dir,5.9,BOSS_RUSH_ANGLE*.5)){
-   p._branchBootAt=g.time+10;p._branchStepUntil=g.time+9;
+ if(c.kind==='seizure'&&elapsed>.31&&elapsed<sealRelease-sealLead){
+  if(e.pos.distanceTo(p.pos)>5.6){e._walk(p.pos.x,p.pos.z,dt,e.T.speed*.87);e.locomote('Running_A',e.T.speed*.87);}
+  else {e.face?.(p.pos.x,p.pos.z);e.play('Idle_B');}
+ }
+ const event=(key,t,fn)=>{if(elapsed+1e-8>=t&&!c.events.has(key)){c.events.add(key);fn();}};
+ switch(c.kind){
+ case 'edict':
+  event('cut',0,()=>{
+   const {end,lanes:[l]}=c.slash;
+   nightStep(e,end);
+   if(c.provoked)linedHit(e,l,190,shadow,.76,true);
+   else linedHit(e,l,137,frost,.50);
+   g.audio.play('ms_impact',end,c.provoked?.88:.78);
+  });
+  break;
+ case 'refraction':
+  event('blade',0,()=>{
+   nightStep(e,c.end);
+   linedHit(e,c.lanes[0],129,frost,.48,false,c.struck);
+   g.audio.play('ms_blade',e.pos,.82);
+  });
+  event('reverse',.14,()=>{
+   if(c.lanes[1])bladeMotion(e,c,c.lanes[0].dir,'oathBackCut',.28,.42);
+  });
+  event('reflected',.42,()=>{
+   const l=c.lanes[1];
+   if(!l)return;
+   if(c.risk&&p.has?.('branchboots')&&(p._branchBootAt??0)<=g.time&&!inLane(p.pos,l)){
+    p._branchBootAt=g.time+10;p._branchStepUntil=g.time+9;
+   }
+   sealBurst(g,l.origin,5.8,'ms_return');
+   linedHit(e,l,172,shadow,.67,false,c.struck);
+  });
+  break;
+ case 'seizure':
+  event('blade',0,()=>{
+   const {end,lanes:[l]}=c.slash;
+   nightStep(e,end);linedHit(e,l,117,frost,.46);
+   g.audio.play('ms_blade',end,.83);
+  });
+  event('lock',sealRelease-sealLead,()=>{
+   c.mark=p.pos.clone().setY(0);
+   warn(e,c,{origin:c.mark,width:3.25,seconds:sealLead,mode:1,color:shadow});
+   bladeMotion(e,c,direction(e.pos,c.mark),'oathPress',sealLead,sealRelease);
+   e.intent='落印追击 · 离开脚下印记，或夺回亮印';
+  });
+  event('seal',sealRelease,()=>{
+   sealBurst(g,c.mark,5.5);
+   g.fx.ring(c.mark,{color:shadow,r0:.6,r1:3.25,dur:.28,opacity:.9});
+   hit(e,c.mark,175,pos=>near(c.mark,pos,3.25),{break:true,scale:.65});
+  });
+  break;
+ case 'curtain':
+  event('secondTell',curtainDelay-.52,()=>{
+   const first=c.walls[0].gap;
+   const center=(first[0]+first[1])/2;
+   const gap=T.MathUtils.clamp(p.pos.x,66,94);
+   showCurtain(e,c,c.walls[1],Math.abs(gap-center)<3?center+(center<80?3.6:-3.6):gap,.52);
+  });
+  for(const [i,wall] of c.walls.entries()){
+   const t=elapsed-wall.delay;
+   if(t<-1e-8)continue;
+   event('wall'+i,wall.delay,()=>g.audio.play(i?'ms_return':'ms_impact',e.pos,.87));
+   const z=T.MathUtils.lerp(wall.z0,wall.z1,T.MathUtils.clamp(t/curtainTravel,0,1));
+   const before=wall.z??wall.z0;
+   wall.z=z;
+   wall.visual.move(z,true);
+   hit(e,e.pos,134,(pos,a)=>arena(pos)&&pos.z>=Math.min(before,z)-.7&&pos.z<=Math.max(before,z)+.7
+    &&(pos.x<wall.gap[0]||pos.x>wall.gap[1])&&!wall.struck.has(a)&&wall.struck.add(a),{scale:.49});
+   if(t>=curtainTravel)wall.visual.stop();
   }
-  cut(e,c,c.origin,5.9,BOSS_RUSH_ANGLE*.5,191,true);
- });
- if(c.kind==='return'){
-  event('out',0,()=>volley(e,c,[c.lanes[0]],112,frost,.48));
-  event('back',.53,()=>volley(e,c,[c.lanes[1]],132,shadow,.52));
- }
- if(c.kind==='mirror'){
-  event('shades',0,()=>volley(e,c,c.lanes,105,shadow,.40));
-  event('cut',.26,()=>{releaseBossRush(e,c);cut(e,c,c.origin,4.8,1.03,167,true);});
- }
- if(c.kind==='oath')event('ward',0,()=>{
-  g.fx.shockwave(c.center,{r1:26,dur:.63,strength:.019});
-  g.fx.pillar(e.pos,'ice',g.low?25:45,6);g.audio.play('ms_break',c.center,.9);
-  g.gfx.flash?.(c.center,0x9864fd,90,.54);g.gfx.addShake(.32);
-  hit(e,c.center,210,p=>arena(p)&&!onOathRing(p),{break:true,scale:1});
- });
- if(c.kind==='trial'){
-  event('first',0,()=>volley(e,c,c.lanes,157,frost,.67,true));
-  event('second',1,()=>volley(e,c,c.follow,165,shadow,.69,true));
+  break;
+ case 'verdict':
+  for(let i=0;i<3;i++){
+   const beat=verdictGap*i;
+   if(i)event('lock'+i,beat-verdictLead,()=>lockVerdict(e,c,i,verdictLead));
+   event('cut'+i,beat,()=>{
+    const {end,lanes}=c.slash,struck=new Set();
+    nightStep(e,end);
+    for(const l of lanes)linedHit(e,l,i===2?176:138,i===2?shadow:frost,i===2?.64:.48,i===2,struck);
+    g.audio.play(i===2?'ms_trial':'ms_impact',end,.88);
+    g.gfx.flash?.(end,0xaa8ff4,i===2?85:48,.22);
+    if(i===2)g.gfx.addShake(.22);
+   });
+  }
+  break;
  }
 }
 
@@ -179,26 +296,34 @@ export function clearMoonCast(e){
 
 function updateRoland(e,dt,dist){
  const g=e.game,p=g.player;
- if(e.asleep||!arena(p.pos)){e.play('Idle_B');e.state='idle';return;}
+ if(e.asleep||!arena(p.pos)){
+  if(e.moon?.cast){cancel(e.moon);stopBossVoice(e);e.moon.rest=.8;e.intent='';}
+  e.play('Idle_B');e.state='idle';return;
+ }
  const s=e.moon??={rest:.82,exposed:0,index:0,phase:1};
  if(s.cast){
   const c=s.cast;advanceBossCast(e,c,dt);
-  oathTick(e,c);
+  oathTick(e,c,dt);
+  if(s.cast!==c)return;
   if(c.t>=c.windup+c.active){
-   s.cast=null;s.rest=c.rest;s.exposed=c.rest;e.intent='';e.state='chase';
+   s.cast=null;s.rest=c.rest;s.exposed=c.rest;e.intent='收势 · 趁现在反击';e.state='chase';
+   s.restMotion=e.current;
    c.visuals.forEach(v=>v.stop());
   }
   return;
  }
  const phase=e.hp/e.maxHp>.70?1:e.hp/e.maxHp>.35?2:3;
  if(phase!==s.phase){
-  e.phase=s.phase=phase;s.index=0;s.rest=Math.max(1.1,s.rest);
+  e.phase=s.phase=phase;s.index=0;s.rest=Math.max(.38,Math.min(.68,s.rest));
   g.fx.pillar(e.pos,'ice',g.low?22:42,5);g.fx.shockwave(e.pos,{r1:10,dur:.52,strength:.02});
   g.audio.play('ms_trial',e.pos,.65);
-  g.ui.banner(phase===2?'月影夺剑':'罗兰 · 撤回命令',phase===2?'镜像落刀 · 两道刃痕':'空座终审 · 留意两拍落点');
+  g.ui.banner(phase===2?'月影夺剑':'罗兰 · 撤回命令',phase===2?'回燕刀幕 · 从发光缺口穿过':'三影终审 · 每次亮痕锁定后斜移');
  }
  s.rest=Math.max(0,s.rest-dt);s.exposed=Math.max(0,s.exposed-dt);
- if(s.rest>0){e.play('Idle_B');return;}
+ if(s.rest>0){
+  if(e.current!==s.restMotion||!s.restMotion?.isRunning())e.play('Idle_B');
+  return;
+ }
  if(dist>19||!canSee(e,e.pos,p.pos)){
   e.state='chase';e._walk(p.pos.x,p.pos.z,dt,e.T.speed);e.locomote('Running_A',e.T.speed);return;
  }
@@ -209,7 +334,7 @@ function updateTwins(e,dt,dist){
  const g=e.game,p=g.player,twins=g.enemies.filter(a=>a.alive&&a.tag==='moon_twins');
  if(e.asleep){e.play('Idle_B');return;}
  const s=g.level.moonDuel??={rest:1.0,exposed:0,index:0,cast:null};
- if(twins[0]===e){
+ if(twins.find(a=>!(a.warcryUntil>g.time))===e){
   s.rest=Math.max(0,s.rest-dt);s.exposed=Math.max(0,s.exposed-dt);
   if(s.cast){
    const c=s.cast;advanceBossCast(c.leader,c,dt);
@@ -219,7 +344,7 @@ function updateTwins(e,dt,dist){
     s.cast=null;s.rest=2.45;s.exposed=1.30;
    }
   }else if(!s.rest){
-   const visible=a=>a.pos.distanceTo(p.pos)<19&&canSee(a,a.pos,p.pos);
+   const visible=a=>!(a.warcryUntil>g.time)&&a.pos.distanceTo(p.pos)<19&&canSee(a,a.pos,p.pos);
    const preferred=twins[s.index%twins.length];
    const leader=visible(preferred)?preferred:twins.find(visible);
    if(leader){
@@ -293,22 +418,26 @@ export function moonUpdate(e,dt,dist){
  return updateMinor(e,dt,dist);
 }
 
-export function moonPoise(e,amount){
- if(e.T.episode!==8||!e.alive||e.asleep)return;
- const isRoland=e.type==='oathroland',s=isRoland?e.moon:e.game.level.moonDuel,c=s?.cast;
- if(!c||(isRoland?c.kind!=='oath':c.leader===e)||c.t>=c.windup)return;
- c.poise+=amount;
- if(c.poise<1)return;
+function breakOath(e,s,actors,message){
  const g=e.game;
  cancel(s);s.rest=s.exposed=2.55;
- for(const a of isRoland?[e]:g.enemies.filter(a=>a.alive&&a.tag==='moon_twins')){
-  stopBossVoice(a);a.intent='破绽';a.play('Hit_A',{once:true,restart:true,fade:.07});
+ for(const actor of actors){
+  stopBossVoice(actor);
+  actor.intent='破绽';actor.play('Hit_A',{once:true,restart:true,fade:.07});
  }
  if(g.player.has?.('oathwrap')&&(g.player._oathWrapAt??0)<=g.time){
   g.player._oathWrapAt=g.time+12;g.player.gainRes(10);
  }
  g.audio.play('ms_break',e.pos,.91);g.fx.pillar(e.pos,'ice',22,3);
- g.ui.toast(isRoland?'誓阵被打断 · 罗兰露出破绽':'双子束线断裂 · 两人失衡');
+ g.ui.toast(message);
+}
+
+export function moonPoise(e,amount){
+ if(e.T.episode!==8||!e.alive||e.asleep||e.tag!=='moon_twins')return;
+ const s=e.game.level.moonDuel,c=s?.cast;
+ if(!c||c.leader===e||c.t>=c.windup)return;
+ c.poise+=amount;
+ if(c.poise>=1)breakOath(e,s,e.game.enemies.filter(a=>a.alive&&a.tag==='moon_twins'),'双子束线断裂 · 两人失衡');
 }
 
 export function moonDamage(e,n,opts,g){
@@ -316,7 +445,12 @@ export function moonDamage(e,n,opts,g){
  const stage=e.tag==='moon_twins'?g.level.moonDuel:e.moon;
  if(e.T.boss&&!e.asleep)moonPoise(e,Math.min(.62,n/e.maxHp*(opts.ally?6:17)));
  let factor=stage?.exposed>0?1.23:e.T.boss?.92:1;
- const p=g.player;
+ const p=g.player,c=e.type==='oathroland'?stage?.cast:null;
+ if(c?.kind==='edict'&&c.t<c.windup&&!c.provoked&&!opts.ally&&!opts.quiet&&arena(p.pos)){
+  c.provoked=true;
+  g.audio.play('ms_prayer',e.pos,.60);
+  e.intent='反刃加重 · 横移出剑路';
+ }
  if(!e.asleep&&!opts.ally&&!opts.quiet&&p.has?.('witnessband')){
   if((p._witnessBandUntil??0)>g.time){p._witnessBandUntil=0;factor*=1.08;}
   if(e.T.boss&&stage?.exposed>0&&(p._witnessBandAt??0)<=g.time){

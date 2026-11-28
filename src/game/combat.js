@@ -8,7 +8,7 @@ export function incomingDamage(damage,p,attack){
  const hazard=attack.kind==='hazard'?1-Math.min(18,p.stats?.hazardResist??0)/100:1;
  return hazard*Math.max(damage,p.maxHp*fraction*level*(attack.scale??1))*(attack.power??1)*(1-p.dr*armour)*erosion;
 }
-const BOSS_POWER={stag:1.20,ironking:1.18,saltqueen:1.16,angler:1.09,winterabbess:1.13,forgeking:1.17,oathroland:1.14,moontwin_l:1,moontwin_r:1,clockmaster:1.15,camilla:1.17,uriel:1.20,ashenking:1.27};
+const BOSS_POWER={stag:1.20,ironking:1.18,saltqueen:1.16,angler:1.09,winterabbess:1.13,forgeking:1.17,oathroland:.912,moontwin_l:1,moontwin_r:1,clockmaster:1.15,camilla:1.17,uriel:1.20,ashenking:1.27};
 export function bossAttack(e,kind='heavy',guardBreak=false){
  if(!e.T.boss)return;
  if(!(e.T.episode>=2))return {kind,level:e.level};

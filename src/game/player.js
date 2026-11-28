@@ -70,7 +70,7 @@ export class Player extends Actor {
   recalc() {
     const C = this.C, L = this.level - 1;
     const st = { str: C.base.str + C.grow.str * L, dex: C.base.dex + C.grow.dex * L, int: C.base.int + C.grow.int * L, vit: C.base.vit + C.grow.vit * L,
-      hp: 0, res: 0, armor: C.armor, crit: 5, critDmg: 50, atkSpd: 0, move: 0, dmgPct: 0, regen: 1, resRegen: 0, lifeHit: 0, cdr: 0, gold: 0 };
+      hp: 0, res: 0, armor: C.armor + (C.armorPerLevel ?? 0) * L, crit: 5, critDmg: 50, atkSpd: 0, move: 0, dmgPct: 0, regen: 1, resRegen: 0, lifeHit: 0, cdr: 0, gold: 0, ...C.combatStats };
     let wdmg = null;
     this.flags = new Set();
     for (const it of Object.values(this.equip)) {
@@ -88,7 +88,7 @@ export class Player extends Actor {
     this.weaponFactor = wAvg / 10; // starter weapons average ~10
     this.dmgMul = damageGrowth(((1 + main / 100) * this.weaponFactor * (1 + st.dmgPct / 100) * (1 + 0.04 * L)) / 1.3); // ≈1.0 for a fresh character
     const oldMax = this.maxHp || 1;
-    this.maxHp = Math.round(C.hp + st.vit * 6 + st.hp + L * 8);
+    this.maxHp = Math.round(C.hp + st.vit * 6 + st.hp + L * (C.healthPerLevel ?? 8));
     this.maxMp = Math.round(C.res.max + st.res);
     if (this.hp != null) this.hp = Math.min(this.maxHp, this.hp * (this.maxHp / oldMax));
     this.dr = st.armor / (st.armor + 120 + this.level * 25);
@@ -285,6 +285,7 @@ export class Player extends Actor {
     if (full) return;
     if((this.potionCd??0)>0){this.game.ui.toast(`药水准备中 · ${Math.ceil(this.potionCd)} 秒`);return;}
     this.potionCd=POTION_COOLDOWN;this.potions[kind]--;
+    (this.potionsUsed ??= { hp: 0, mp: 0 })[kind]++;
     this.game.audio.play('potion');
     if (kind === 'hp') { this.heal(this.maxHp * 0.4); this.game.fx.pillar(this.pos, 'blood', 30, 4); }
     else { const v = Math.round(this.maxMp * 0.6); this.gainRes(v); this.game.ui.number(this.pos, '+' + v, 'info'); this.game.fx.pillar(this.pos, 'ice', 30, 4); }
@@ -343,7 +344,7 @@ export class Player extends Actor {
     }
     if(attack?.erosion){this.saltExposure=Math.min(3,(this.saltExposureUntil>g.time?this.saltExposure??0:0)+1);this.saltExposureUntil=g.time+4;}
     this.flash(0.8);
-    if (this.cls === 'warrior') this.gainRes(4);
+    if (this.cls === 'warrior') this.gainRes(6);
     g.ui.number(this.pos, '-' + v, 'hurt');
     g.ui.hurtFlash();
     g.audio.play('hurt');
@@ -358,6 +359,15 @@ export class Player extends Actor {
   }
 
   revive(at) {
+    if (this.potionsUsed) {
+      this.potions.hp += this.potionsUsed.hp;
+      this.potions.mp += this.potionsUsed.mp;
+    }
+    this.potionsUsed = { hp: 0, mp: 0 };
+    this.cds = {};
+    this.buffs = {};this.shield = 0;this._apexShield = this._apexShieldUntil = 0;this.showShield(false);
+    this.manualMove = this.queued = this.interactTarget = null;
+    this.recalc();
     this.plagueStacks=0;this.plagueUntil=0;
     this.potionCd=0;this._lifeHitAt=0;this._bloodAt=0;this.woundUntil=0;this.guardBreakUntil=0;this.drenched=0;this.drenchedUntil=0;this.saltExposure=0;this.saltExposureUntil=0;
     this.alive = true; this.hp = this.maxHp; this.mp = this.maxMp * this.C.res.start; this.lock = 0; this.pending = null; this.path = [];

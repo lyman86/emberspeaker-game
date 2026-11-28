@@ -4,10 +4,11 @@ import * as T from 'three';
 import { LEVELS } from '../src/game/maps.js';
 import { MoonCampaign } from '../src/game/moon-campaign.js';
 import { MOON_RINGS, OATH_GATES, WITNESS_GATES } from '../src/game/moon-maps.js';
-import { onOathRing, trialLanes } from '../src/game/moon.js';
+import { clearMoonCast, moonDamage, moonUpdate } from '../src/game/moon.js';
+import { Level } from '../src/game/level.js';
 import { levelResources } from '../src/game/resources.js';
 import { incomingDamage,bossAttack } from '../src/game/combat.js';
-import { ENEMY_TYPES } from '../src/game/enemy.js';
+import { Enemy, ENEMY_TYPES } from '../src/game/enemy.js';
 import { Player } from '../src/game/player.js';
 import { CLASSES } from '../src/game/classes.js';
 import { CHAPTERS,challengeSetup,prepareChallengePlayer } from '../src/game/runs.js';
@@ -29,24 +30,125 @@ assert(!packs.silvercity.models.includes('mx:moontwin_l'));
 assert(!packs.oathhall.models.includes('mx:atila'));
 for(const file of ['oathwrap','branchboots','witnessband','silvermantle'])assert(fs.existsSync(`public/assets/gear/${file}.png`));
 
-for(const cell of MOON_RINGS)assert(onOathRing(center(...cell)));
-assert(!onOathRing(new T.Vector3(80,0,54)));
+const hall=maps[2].def;
+const floorLevel=Object.assign(Object.create(Level.prototype),{w:hall.w,h:hall.h,
+ solidGrid:Uint8Array.from(hall.g.flat(),cell=>cell==='#'?1:0)});
 let worst=0;
-for(let x=60;x<=100;x+=.25)for(let z=36;z<=72;z+=.25){
- worst=Math.max(worst,Math.min(...MOON_RINGS.map(cell=>Math.hypot(center(...cell).x-x,center(...cell).z-z)-4.5)));
+for(let x=60;x<100;x+=.5)for(let z=36;z<72;z+=.5){
+ if(floorLevel.blocked(x,z,.65))continue;
+ worst=Math.max(worst,Math.min(...MOON_RINGS.map(cell=>Math.hypot(center(...cell).x-x,center(...cell).z-z)-2.6)));
 }
-assert(worst<(2.35-.4)*6.6,'every ring bounded by walking budget, including recognition time');
-const [first,second]=[trialLanes(-1),trialLanes(1)];
-for(const column of [[64,65],[75,78],[89,91]]){
- const x=(column[0]+column[1])/2;
- assert([...first,...second].every(l=>Math.abs(l.origin.x-x)>l.width/2),'both trial beats preserve shared escape columns');
-}
+assert(worst<(.48+2.13-.20-.45)*6.6,'the nearest seal is reachable while evading the opening cut: '+worst);
 for(const cls of Object.keys(CLASSES)){
  const setup=challengeSetup('boss',8),p=Object.assign(Object.create(Player.prototype),{cls,C:CLASSES[cls],skills:CLASS_SKILLS[cls],buffs:{},game:{time:0,ui:{refreshStats:noop}},refreshGear:noop});
  prepareChallengePlayer(p,setup);assert.equal(p.xp,XP_TABLE[23]);assert.equal(setup.flags.tongues,5);
- const attack=bossAttack({type:'oathroland',T:ENEMY_TYPES.oathroland,level:24},'heavy',true);attack.scale=.83;
- const damage=incomingDamage(191,p,attack);
+ const attack=bossAttack({type:'oathroland',T:ENEMY_TYPES.oathroland,level:24},'heavy',true);attack.scale=.77;
+ const damage=incomingDamage(195,p,attack);
  assert(damage>p.maxHp*.21&&damage<p.maxHp*.46,cls+' can survive a missed sidestep');
+}
+function rolandFight(phase,index){
+ const Tpl=ENEMY_TYPES.oathroland,hits=[],voices=[],fx=new Proxy({}, {get:()=>noop});
+ const player={pos:new T.Vector3(82,0,57),alive:true,hurt(damage){hits.push(damage);}};
+ const audio={overrides:{bv_oathroland_edict:{bufs:[{}]},bv_oathroland_verdict:{bufs:[{}]}},play(name){if(name.startsWith('bv_'))voices.push(name);}};
+ const game={player,allies:[],enemies:[],fx,audio,level:floorLevel,time:0,low:true,gfx:{scene:new T.Scene(),addShake:noop},
+  particles:{emit:noop},smoke:{emit:noop},ui:{banner:noop,toast:noop}};
+ const e={type:'oathroland',T:Tpl,hp:Tpl.hp*[0,1,.65,.3][phase],maxHp:Tpl.hp,level:24,radius:1,pos:new T.Vector3(80,0,46),alive:true,game,
+  moon:{rest:0,exposed:0,index,phase},play:noop,playTimed:noop,_walk:noop,locomote:noop};
+ function tick(seconds){
+  while(seconds>1e-7){const dt=Math.min(.025,seconds);game.time+=dt;moonUpdate(e,dt,e.pos.distanceTo(player.pos));seconds-=dt;}
+ }
+ tick(.01);
+ return {game,e,player,hits,voices,tick,cast:e.moon.cast};
+}
+{
+ const {game,e,hits,voices,tick,cast}=rolandFight(1,0);
+ assert.equal(cast.kind,'edict');assert.deepEqual(voices,['bv_oathroland_edict']);
+ tick(.15);moonDamage(e,100,{ally:true},game);moonDamage(e,100,{quiet:true},game);
+ assert(!cast.provoked);
+ moonDamage(e,100,{},game);assert(cast.provoked);
+ tick(.26);assert.equal(hits.length,0,'the counter waits for the same visible warning as the opening cut');
+ tick(.20);assert.equal(hits.length,1);
+ const standing=rolandFight(1,0);standing.tick(.60);
+ assert.equal(standing.hits.length,1,'the opening cut can hit even if the player never attacks');
+ assert(hits[0]>standing.hits[0],'landing a hit during the guard makes the cut stronger');
+ for(const provoke of [false,true]){
+  const dodge=rolandFight(1,0),[l]=dodge.cast.slash.lanes;
+  if(provoke)moonDamage(dodge.e,100,{},dodge.game);
+  dodge.tick(.15);
+  dodge.player.pos.x+=2.2*l.dir.z;dodge.player.pos.z-=2.2*l.dir.x;
+  dodge.tick(.45);assert.equal(dodge.hits.length,0,'a sidestep avoids either strike');
+ }
+}
+{
+ const {cast,e,hits,tick}=rolandFight(1,1);assert.equal(cast.kind,'refraction');
+ assert.notEqual(cast.lanes[0].dir.dot(cast.lanes[1].dir),1);
+ tick(.47);assert.equal(hits.length,0);assert(e.pos.equals(cast.origin));
+ tick(.47);assert(!e.pos.equals(cast.origin),'Roland steps along the opening thrust');
+ assert.equal(hits.length,1,'a stationary target is exposed to the reflected path once');
+ const dodge=rolandFight(1,1);dodge.tick(.10);dodge.player.pos.set(97,0,67);dodge.tick(.9);assert.equal(dodge.hits.length,0);
+}
+{
+ const {cast,e,hits,player,tick}=rolandFight(1,2);assert.equal(cast.kind,'seizure');
+ player.pos.copy(cast.seal);tick(.1);assert(cast.sealProgress>0);
+ player.pos.x+=4;tick(.05);assert.equal(cast.sealProgress,0);
+ player.pos.copy(cast.seal);tick(.21);assert.equal(e.moon.cast,null);assert(e.moon.exposed>2);assert.equal(hits.length,0);
+ const missed=rolandFight(1,2);missed.tick(.52);assert.equal(missed.hits.length,1,'the first cut lands before the seal window ends');
+ missed.tick(2.13);assert.equal(missed.hits.length,2,'standing still also takes the delayed seal strike');
+ const moved=rolandFight(1,2);moved.tick(2.18);
+ moved.player.pos.x+=4;moved.tick(.52);assert.equal(moved.hits.length,1,'the small seal can be sidestepped');
+}
+{
+ const {cast,game,e,hits,player,tick}=rolandFight(2,0);assert.equal(cast.kind,'curtain');
+ assert.equal(game.gfx.scene.children.length,5,'one wall consists of two panels, two gap edges and a floor trace');
+ player.pos.x=98.4;tick(2.65);assert.equal(hits.length,2,'each moving wall hits at most once');
+ // Test the live curtain cleanup before the cast has expired.
+ clearMoonCast(e);assert.equal(game.gfx.scene.children.length,0,'leaving the fight removes every curtain');
+ const passed=rolandFight(2,0);
+ const moveToGap=wall=>passed.player.pos.x=(wall.gap[0]+wall.gap[1])/2;
+ moveToGap(passed.cast.walls[0]);passed.tick(1.16);assert.equal(passed.hits.length,0);
+ moveToGap(passed.cast.walls[1]);passed.tick(1.49);assert.equal(passed.hits.length,0);
+}
+{
+ const {cast,e,hits,voices,tick}=rolandFight(3,0);assert.equal(cast.kind,'verdict');
+ assert.deepEqual(voices,['bv_oathroland_verdict']);
+ tick(.57);assert.equal(hits.length,0);
+ tick(1.62);assert.equal(hits.length,3,'each fast cut resolves once even where the final lanes overlap');
+ tick(.27);assert(e.moon.exposed>.9);
+ const moved=rolandFight(3,0);
+ const sidestep=(dx,dz)=>moved.player.pos.add(new T.Vector3(dx,0,dz));
+ sidestep(3.8,1.0);moved.tick(.79);assert.equal(moved.hits.length,0);
+ const { lanes:[l] }=moved.cast.slash;
+ sidestep(l.dir.z*3.8,-l.dir.x*3.8);moved.tick(.8);assert.equal(moved.hits.length,0);
+ const [a,b]=moved.cast.slash.lanes;
+ const exit=a.dir.clone().add(b.dir).normalize().multiplyScalar(3.55);
+ sidestep(exit.z,-exit.x);moved.tick(.63);assert.equal(moved.hits.length,0);
+}
+{
+ const expected=[[.90,1.30,1.50],[1.10,1.60,1.90],[1.30,1.90,2.30],[1.50,2.20,2.70],[1.70,2.50,3.10]];
+ const skill=CLASS_SKILLS.warrior[2];
+ for(const [i,durations] of expected.entries()){
+  const stunned=[],{game}=rolandFight(1,0);
+  const kinds=[{}, {tough:true}, {tough:true,boss:true}, {}];
+  game.enemiesNear=()=>kinds.map((type,n)=>({T:type,pos:new T.Vector3(n+1,0,0),warcryStun:d=>stunned.push(d)}));
+  game.level={clear:(x,z,bx)=>bx!==4};
+  const player={pos:new T.Vector3(),rank:()=>i+1,has:()=>false,buff:noop,gainRes:noop};
+  skill.fire(game,player,player.pos);
+  assert.deepEqual(stunned,durations,'each rank distinguishes normal, elite and boss and never stuns through a wall');
+ }
+}
+{
+ const {game,e,cast,hits,tick}=rolandFight(1,0);
+ const visual=e.mixer={timeScale:1};
+ e.updateVisual=noop;
+ game.ui.markStunned=enemy=>assert.equal(enemy,e);
+ Enemy.prototype.warcryStun.call(e,3.10);
+ assert.equal(e.moon.cast,null);
+ assert.equal(e.moon.index,1,'interrupting keeps the rotation index');
+ assert(cast.visuals.length&&game.gfx.scene.children.length===0,'cancelled strike removes its warning');
+ for(let i=0;i<154;i++){game.time+=.02;Enemy.prototype.update.call(e,.02);}
+ assert.equal(hits.length,0);
+ assert.equal(visual.timeScale,1);
+ tick(.45);assert.equal(e.moon.cast.kind,'refraction','Roland resumes his rotation after the stun');
 }
 const g={run:{mode:'story'},npcs:[],enemies:[],bossReady:true,
  ui:{setQuest:noop,prompt:noop,toast:noop,banner:noop,say:async()=>{}},save:noop,
@@ -67,7 +169,7 @@ await s.onTrigger('oath_testimony');
 assert.equal(delivered.length,1);
 assert(s.moonAvailable('oath_camp'));
 assert.equal(s.eighth.exitWitness,'west');assert.equal(s.flags.tongues,5);
-console.log('Episode eight: enlarged grid and scoped assets, five-class heavy-hit bounds, safe rings and final lanes, opened gates and save-safe legendary payout passed.');
+console.log('Episode eight: five new Roland moves, both voiced warnings, escape paths, boss cleanup, opened gates and save-safe legendary payout passed.');
 
 for(const route of ['west','east']){
  const twins=['moontwin_l','moontwin_r'].map(type=>({type,tag:'moon_twins',alive:true,asleep:true}));

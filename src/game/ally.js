@@ -19,7 +19,7 @@ export class Ally extends Actor {
     this.facing = pl.facing;
   }
 
-  expire() { if (this.alive) { this.hp = 0; this.die(); } }
+  expire({explode = true} = {}) { if (this.alive) { this.hp = 0; this.die(explode); } }
 
   hurt(dmg) {
     if (!this.alive) return;
@@ -27,9 +27,9 @@ export class Ally extends Actor {
     if (this.hp <= 0) this.die();
   }
 
-  die() {
+  die(explode = true) {
     const g = this.game;
-    if(this.explodeOnDeath){g.fx.explode(this.pos,8,'poison',1.5);for(const e of g.enemiesNear(this.pos,8))g.hurtEnemy(e,g.player.roll(90,120,'bone'),{pal:'poison',ally:true});}
+    if(explode&&this.explodeOnDeath){g.fx.explode(this.pos,8,'poison',1.5);for(const e of g.enemiesNear(this.pos,8))g.hurtEnemy(e,g.player.roll(90,120,'bone'),{pal:'poison',ally:true});}
     this.alive = false; this.state = 'dead'; this.t = 0;
     this.play('Death_A', { once: true, speed: 1.3 });
     g.particles.emit({ pos: { x: this.pos.x, y: 1, z: this.pos.z }, count: 16, speed: [1, 4], life: [0.4, 0.9], size: [0.4, 0.9], c0: [0.6, 2, 0.8], c1: [0, 0.2, 0.05], tex: 'smoke', up: 1 });

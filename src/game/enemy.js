@@ -128,6 +128,36 @@ export class Enemy extends Actor {
 
   stun(sec) {if(this.T.episode>=9&&this.T.boss){finalePoise(this,Math.min(.66,sec*.48));return;}if(this.T.episode===8&&this.T.boss){moonPoise(this,Math.min(.72,sec*.5));return;}if(this.T.episode===6&&this.T.boss){winterPoise(this,Math.min(.75,sec*.5));return;} if(this.T.episode===5&&this.T.boss){harborPoise(this,Math.min(.75,sec*.5));return;}if(this.T.episode===4&&this.T.boss){saltPoise(this,Math.min(.75,sec*.45));return;}if(this.T.episode===3&&this.T.boss){ironPoise(this,Math.min(.8,sec*.6));return;}if(this.type==='stag'&&this.alive){stagPoise(this,Math.min(.75,sec*.5));return;}if (!this.alive || this.state === 'dormant' || this.T.boss) return; this.stagger = Math.max(this.stagger, this.T.tough ? sec * 0.4 : sec); if (this.state === 'attack') this.state = 'chase'; this.play('Hit_A', { once: true, restart: true, speed: 0.8, fade: 0.05 }); }
 
+  warcryStun(seconds) {
+    if (!this.alive || this.asleep || this.state === 'dormant') return;
+    const g = this.game;
+    this.warcryUntil = Math.max(this.warcryUntil ?? 0, g.time + seconds);
+    this.warcrySerial = (this.warcrySerial ?? 0) + 1;
+    g.ui.markStunned?.(this);
+
+    const duel = g.level.moonDuel;
+    const stage = duel?.cast?.leader === this ? duel : this.stag ?? this.iron ?? this.salt ?? this.harbor ?? this.winter ?? this.forge ?? this.moon ?? this.finale;
+    const cast = stage?.cast;
+    if (cast) {
+      for (const marker of cast.visuals ?? cast.warnings ?? cast.markers ?? []) marker?.stop?.();
+      cast.audio?.stop?.();cast.warningAudio?.stop?.();stopBossVoice(this);
+      if (stage.seeds) stage.seeds = stage.seeds.filter(seed => seed.cast !== cast || seed.active);
+      stage.cast = null;stage.poise = 0;stage.rest = Math.max(stage.rest ?? 0, .28);
+      this.poise = 0;this.intent = '';
+    }
+    for (const key of ['winterMinor','harborMinor','saltMinor','ironMove']) {
+      this[key]?.warning?.stop?.();
+      this[key] = null;
+    }
+    if (this.forge?.minor) { this.forge.minor.w.stop();this.forge.minor = null;this.forge.cd = 3; }
+    // The crypt keeper's invulnerable summon resumes on the same frame after the stun.
+    if (this.type === 'boss' && this.invulnerable) return;
+    this.pos.y = 0;
+    this.actionLock = 0;
+    this.state = 'chase';this.queue = [];
+    this.play('Hit_A', { once: true, restart: true, speed: 1.2, fade: .06 });
+  }
+
   slowFor(sec) { if (!this.alive) return; this.slow = Math.max(this.slow, sec); this.tint = new THREE.Color(0.05, 0.25, 0.04); }
 
   /** Corpse is used up by Corpse Explosion. */
@@ -255,6 +285,11 @@ export class Enemy extends Actor {
       if (this.t > 5) this.pos.y -= dt * 0.5;
       this.updateVisual(dt);
       return this.t < 8;
+    }
+    if (this.warcryUntil > g.time) {
+      this.mixer.timeScale = this.type === 'boss' && this.invulnerable ? 0 : 1;
+      this.updateVisual(dt);
+      return true;
     }
     // status effects
     let ts = this.enraged?1.35:1;

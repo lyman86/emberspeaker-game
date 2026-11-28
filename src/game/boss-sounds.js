@@ -23,7 +23,7 @@ export const BOSS_LINES = {
   lavagolem:{ram:''},
   moontwin_l:{blade:'这里不欢迎你。'},
   moontwin_r:{binding:'颤抖吧。'},
-  oathroland:{kneel:'肃静！',return:'时辰到了！'},
+  oathroland:{edict:'肃静！',verdict:'时辰到了！'},
   forgeking:{hammer:'死吧！',flood:'去死吧，人类渣滓！',rails:'就这点本事？'}
 };
 
@@ -37,8 +37,10 @@ export function bossTell(enemy, kind, cue, volume) {
   const key = lineKey(enemy.type, kind);
   const clip = audio.overrides?.[key]?.bufs?.[0];
   const previous = enemy.battleLine;
-  const waiting = previous && (previous.readyAt > time || (previous.kind === kind && previous.repeatAt > time));
+  const ultimate = enemy.type==='oathroland' && kind==='verdict' && previous?.kind==='edict';
+  const waiting = previous && !ultimate && (previous.readyAt > time || (previous.kind === kind && previous.repeatAt > time));
   if (text === undefined || !clip || waiting) return cue ? audio.play(cue, enemy.pos, volume) : undefined;
+  if (ultimate) stopBossVoice(enemy);
   // Voiced recordings already include the cast's warning sound.
   const voice = enemy.T?.episode >= 8;
   const source = audio.play(key, enemy.pos, volume, {voice});

@@ -16,6 +16,11 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 #hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s;
   background: radial-gradient(ellipse at center, transparent 50%, rgba(170,0,0,.55) 100%); }
 #dmg { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.stun-badge { position: absolute; display: flex; align-items: center; gap: 4px; padding: 2px 7px;
+  border: 1px solid #dfba66; border-radius: 10px; background: #211a13ed; color: #fff0b5; white-space: nowrap;
+  font: 700 11px/1.35 system-ui,sans-serif; box-shadow: 0 1px 6px #000c; }
+.stun-badge[hidden] { display: none; }
+.stun-badge span { color: #ffd063; font-size: 14px; line-height: 1; }
 .dn { position: absolute; font: 700 20px/1 Georgia, serif; color: #ffd68a; text-shadow: 0 0 4px #000, 0 2px 2px #000;
   transform: translate(-50%, -50%); white-space: nowrap; will-change: transform, opacity; }
 .dn.crit { font-size: 30px; color: #ffef5a; }

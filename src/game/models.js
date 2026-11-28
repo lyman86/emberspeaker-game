@@ -151,8 +151,10 @@ for(const [name,map] of Object.entries({
  atila:{talk:'talk'},moonwitness:{talk:'talk'},
 }))PROFILES[name]={file:name,map:{...MOON_HUMAN,...map}};
 PROFILES.oathroland={file:'oathroland',animations:'model',map:{...FORGE_LOCOMOTION,
- attack:['Kneel',0,1,33/55],oathCleave:['Kneel',0,1,33/55],
- oathReturn:['Return blade',0,1,30/60],oathChant:['Hold the oath',0,1,56/80],oathTrial:['Pass judgment',0,1,40/79],
+ attack:['Prism thrust',0,1,11/18],oathThrust:['Prism thrust',0,1,11/18],
+ oathParry:['Signet guard',0,1,11/18],oathPress:['Seal bind',0,1,11/18],
+ oathDraw:['Twin draw',0,1,11/18],oathBackCut:['Reverse draw',0,1,11/18],
+ oathVerdict:['Verdict of seals',0,1,11/18],
 }};
 
 // Blender-authored armor and props ride the same supported locomotion skeletons.
@@ -170,7 +172,7 @@ for(const name of ['stag','boss','ironking','angler','forgeking','oathroland','m
  const model=PROFILES[name];
  if(!model.map)continue;
  model.map.finaleSlash=model.map.attack??model.map.Idle;
- model.map.finaleCast=model.map.oathChant??model.map.Spellcast_Summon??model.map.forgeRails??model.map.attack??model.map.Idle;
+ model.map.finaleCast=model.map.oathPress??model.map.Spellcast_Summon??model.map.forgeRails??model.map.attack??model.map.Idle;
 }
 
 PROFILES.redwitness={file:'arissa',map:{...MOON_HUMAN,talk:'talk'}};

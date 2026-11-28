@@ -13,11 +13,12 @@ export const CLASSES = {
   },
   warrior: {
     name: '战士', title: '烬誓战士', profile: 'pc_warrior', main: 'str',
-    res: { name: '怒气', color: 'rage', max: 100, regen: -3, start: 0 },
-    base: { str: 22, dex: 10, int: 6, vit: 18 }, grow: { str: 3, dex: 1, int: 0, vit: 3 }, hp: 110, armor: 14,
+    res: { name: '怒气', color: 'rage', max: 110, regen: -2, start: 0 },
+    base: { str: 27, dex: 12, int: 6, vit: 24 }, grow: { str: 3.3, dex: 1, int: 0, vit: 4 }, hp: 140, healthPerLevel: 16, armor: 23, armorPerLevel: 1.2,
+    combatStats: { atkSpd: 7, move: 8, regen: 1.4 },
     start: ['mace', 'chest', 'helm'], weaponWord: '战锤',
-    desc: '手持战锤冲锋陷阵。攻击积攒怒气，再用怒气释放毁灭性的技能。',
-    stats: { 生存: 5, 伤害: 4, 范围: 3, 机动: 3 },
+    desc: '手持战锤冲锋陷阵。基础生命为同级法师的两倍，攻击与受击都会积攒怒气。',
+    stats: { 生存: 5, 伤害: 4, 范围: 3, 机动: 4 },
   },
   ranger: {
     name: '游侠', title: '烬羽游侠', profile: 'pc_ranger', main: 'dex',
@@ -30,9 +31,9 @@ export const CLASSES = {
   paladin: {
     name: '圣骑士', title: '烬光圣骑士', profile: 'pc_paladin', main: 'str',
     res: { name: '法力', color: 'holy', max: 100, regen: 6, start: 1 },
-    base: { str: 18, dex: 8, int: 12, vit: 18 }, grow: { str: 2, dex: 1, int: 1, vit: 3 }, hp: 105, armor: 16,
+    base: { str: 18, dex: 8, int: 12, vit: 18 }, grow: { str: 2, dex: 1, int: 1, vit: 3 }, hp: 105, armor: 16, combatStats: { dmgPct: 15 },
     start: ['sword', 'shield', 'chest'], weaponWord: '剑锋',
-    desc: '剑盾在手，以圣光审判亡灵。拥有护盾与治疗，极难被击倒。',
+    desc: '剑盾在手，以圣光审判亡灵。以短时护盾挡住重击，抓住破绽打出圣光连击。',
     stats: { 生存: 5, 伤害: 3, 范围: 3, 机动: 3 },
   },
   necro: {

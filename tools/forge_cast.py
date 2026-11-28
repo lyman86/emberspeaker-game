@@ -146,13 +146,11 @@ def local_hand(rig,bone,axis,pole,damping=1):
     b.rotation_quaternion=b.rotation_quaternion.slerp(value,damping)
 
 
-def left_grip(rig,front,amount):
-    bpy.context.view_layer.update()
-    upper,lower,palm=(rig.pose.bones[PREFIX+n] for n in ('LeftArm','LeftForeArm','LeftHand'))
-    goal=palm.head.lerp(front,amount);shoulder=upper.head
+def plant_chain(upper,lower,goal):
+    shoulder=upper.head.copy()
     delta=goal-shoulder
     if delta.length<.01:return
-    d=min(delta.length,upper.length+lower.length-.005)
+    d=max(abs(upper.length-lower.length)+.005,min(delta.length,upper.length+lower.length-.005))
     axis=delta.normalized()
     bend=(lower.head-shoulder)-axis*(lower.head-shoulder).dot(axis)
     if bend.length<.01:bend=V((0,0,-1))+axis*axis.z
@@ -165,6 +163,11 @@ def left_grip(rig,front,amount):
         desired=(q.to_matrix()@m.to_3x3()).to_4x4();desired.translation=m.translation
         b.matrix=desired
         bpy.context.view_layer.update()
+
+def left_grip(rig,front,amount):
+    bpy.context.view_layer.update()
+    upper,lower,palm=(rig.pose.bones[PREFIX+n] for n in ('LeftArm','LeftForeArm','LeftHand'))
+    plant_chain(upper,lower,palm.head.lerp(front,amount))
 
 
 def outfit(kind,api,rig,parts):
@@ -392,6 +395,8 @@ def retarget(kind,rig,ref,body_file,soles,*,extra=None):
         hip_local=h.bone.matrix_local.to_3x3().inverted()
         h.location=hip_local@lean
         bpy.context.view_layer.update()
+        if extra and 'pose' in extra and action in extra['clips']:
+            extra['pose'](rig,j,action,frame)
         if soles and action!='Death':
             lowest=min(sum((rig.pose.bones[name].matrix@p).z*w for name,w,p in foot) for foot in soles)
             desired=max(0,ankle-.13)*ratio if action=='Walk' else 0

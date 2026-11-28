@@ -9,7 +9,7 @@ import bpy
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from forge_cast import Capture, bones, retarget, sole_landmarks, tint_material
+from forge_cast import Capture, add_bone, bones, local_hand, plant_chain, retarget, sole_landmarks, tint_material
 from forge_finish import planar_uv, weather
 
 loader = importlib.util.spec_from_file_location('forge', Path(__file__).with_name('build-forge.py'))
@@ -253,19 +253,114 @@ ROLES={
     'moonwitness':('warrior_pc',(.67,.74,.61),'record'),
 }
 
+# The keys combine captured body weight with a planted rear foot and an independent
+# blade axis. Each row is frame, blade direction, sword-hand reach, and lead-foot step.
+ROLAND_FORM = {
+ 'Signet guard': [
+  (0,(.75,-.23,.54),(-.07,-.11,-.38),0),
+  (5,(.82,-.22,.53),(.06,-.20,-.14),.035),
+  (8,(.85,-.26,.57),(.105,-.28,-.08),.065),
+  (11,(-.28,-.93,.18),(-.035,-.42,-.08),.145),
+  (13,(-.58,-.68,.27),(-.12,-.37,-.14),.125),
+  (18,(.38,-.54,.54),(-.07,-.14,-.33),0),
+ ],
+ 'Prism thrust': [
+  (0,(.38,-.45,.80),(-.07,-.15,-.38),0),
+  (5,(-.30,.26,.89),(-.115,.025,-.26),.07),
+  (8,(.39,-.62,.70),(.035,-.24,-.10),.17),
+  (11,(.01,-.995,.03),(-.04,-.42,-.07),.36),
+  (13,(-.19,-.96,.15),(-.065,-.39,-.11),.31),
+  (18,(.38,-.45,.80),(-.07,-.15,-.38),0),
+ ],
+ 'Seal bind': [
+  (0,(-.17,-.42,.89),(-.05,-.14,-.36),0),
+  (5,(.07,-.23,.96),(.09,-.23,.10),.085),
+  (8,(.07,-.47,.88),(.08,-.23,.14),.13),
+  (11,(.03,-.24,-.97),(.09,-.32,-.32),.23),
+  (13,(.07,-.32,-.93),(.07,-.29,-.34),.17),
+  (18,(-.17,-.42,.89),(-.05,-.14,-.36),0),
+ ],
+ 'Twin draw': [
+  (0,(.27,-.35,.86),(-.08,-.16,-.32),0),
+  (5,(.73,.26,.58),(.09,-.14,-.07),.05),
+  (8,(.64,.33,.69),(.10,-.20,-.03),.12),
+  (11,(-.93,-.37,.02),(-.23,-.28,-.13),.28),
+  (13,(-.92,-.35,.10),(-.21,-.28,-.18),.25),
+  (18,(.27,-.35,.86),(-.08,-.16,-.32),0),
+ ],
+ 'Reverse draw': [
+  (0,(-.32,-.37,.86),(-.12,-.15,-.31),0),
+  (5,(-.68,.18,.71),(-.24,-.10,-.09),.05),
+  (8,(-.77,.24,.64),(-.28,-.10,-.10),.15),
+  (11,(.94,-.32,.10),(.21,-.28,-.14),.31),
+  (13,(.86,-.26,.31),(.15,-.27,-.20),.24),
+  (18,(-.32,-.37,.86),(-.12,-.15,-.31),0),
+ ],
+ 'Verdict of seals': [
+  (0,(.26,-.40,.87),(-.07,-.11,-.34),0),
+  (5,(.12,-.09,.99),(.08,-.24,.075),.085),
+  (8,(.12,.07,.99),(.07,-.20,.28),.20),
+  (11,(-.37,-.75,-.53),(-.095,-.42,-.18),.335),
+  (13,(-.23,-.59,-.77),(-.13,-.36,-.26),.26),
+  (18,(.26,-.40,.87),(-.07,-.11,-.34),0),
+ ],
+}
 ROLAND_CLIPS = {
  'base': ('roland','idle_plain','m_walk','ss_hit','ss_death'), 'stride': 34,
  'clips': {
-  'Kneel': [(0,'idle_plain',.12),(12,'ss_power',.21),(26,'ss_power',.30),
-            (33,'ss_slash',.48),(39,'ss_slash',.66),(55,'idle_plain',.12)],
-  'Return blade': [(0,'idle_plain',.12),(14,'ss_slash',.24),(30,'ss_slash',.48),
-                   (37,'ss_slash',.68),(43,'ss_power',.28),(46,'ss_slash',.56),(60,'idle_plain',.12)],
-  'Hold the oath': [(0,'idle_plain',.12),(22,'ss_cast',.25),(40,'ss_cast',.46),
-                    (56,'ss_cast',.67),(66,'ss_cast',.86),(80,'idle_plain',.12)],
-  'Pass judgment': [(0,'idle_plain',.12),(22,'ss_powerup',.51),(40,'ss_power',.51),
-                    (54,'ss_powerup',.65),(64,'ss_slash',.59),(79,'idle_plain',.12)],
+  'Signet guard': [(0,'idle_plain',.12),(6,'ss_power',.19),(8,'ss_power',.23),
+                   (11,'ss_power',.48),(13,'ss_power',.58),(18,'idle_plain',.12)],
+  'Prism thrust': [(0,'idle_plain',.12),(6,'ss_power',.15),(8,'ss_power',.23),
+                    (11,'ss_power',.48),(13,'ss_power',.60),(18,'idle_plain',.12)],
+  'Seal bind': [(0,'idle_plain',.12),(6,'ss_cast',.26),(8,'ss_cast',.31),
+                 (11,'ss_power',.52),(13,'ss_power',.63),(18,'idle_plain',.12)],
+  'Twin draw': [(0,'idle_plain',.12),(6,'ss_slash',.22),(8,'ss_slash',.29),
+                 (11,'ss_slash',.52),(13,'ss_slash',.67),(18,'idle_plain',.12)],
+  'Reverse draw': [(0,'idle_plain',.12),(6,'ss_slash',.19),(8,'ss_slash',.23),
+                    (11,'ss_slash',.46),(13,'ss_slash',.58),(18,'idle_plain',.12)],
+  'Verdict of seals': [(0,'idle_plain',.12),(6,'ss_powerup',.43),(8,'ss_powerup',.50),
+                       (11,'ss_power',.49),(13,'ss_power',.61),(18,'idle_plain',.12)],
  },
 }
+
+def roland_motion():
+    feet={}
+    def pose(rig,j,action,frame):
+        keys=ROLAND_FORM[action]
+        if frame==0:
+            for side in ('Right','Left'):
+                foot=j[side+'Foot']
+                feet[side]=(foot.head.copy(),foot.matrix.to_quaternion())
+        axis,reach,step=V(keys[-1][1]),V(keys[-1][2]),keys[-1][3]
+        for (fa,aa,ra,sa),(fb,ab,rb,sb) in zip(keys,keys[1:]):
+            if frame>fb:continue
+            t=(frame-fa)/(fb-fa)
+            t=t*t*(3-2*t)
+            axis,reach,step=V(aa).lerp(V(ab),t),V(ra).lerp(V(rb),t),sa+(sb-sa)*t
+            break
+        blend=max(0,min(1,frame/4,(keys[-1][0]-frame)/4))
+        for side in ('Right','Left'):
+            foot=j[side+'Foot']
+            at,rotation=feet[side]
+            lift=.10*max(0,1-abs(step-.14)/.14) if side=='Right' else 0
+            target=at+V((0,-step,lift)) if side=='Right' else at
+            plant_chain(j[side+'UpLeg'],j[side+'Leg'],target)
+            foot_pose=rotation.to_matrix().to_4x4()
+            foot_pose.translation=foot.head
+            foot.matrix=foot_pose
+            bpy.context.view_layer.update()
+        upper,lower,hand=[j[n] for n in ('RightArm','RightForeArm','RightHand')]
+        plant_chain(upper,lower,hand.head.lerp(upper.head+reach,blend))
+        blade=j['RolandBlade']
+        local_hand(rig,blade.name,axis,.22,blend)
+        if action in ('Seal bind','Verdict of seals'):
+            # The off hand follows the hilt in the raised guard; it releases at the cut.
+            bpy.context.view_layer.update()
+            upper,lower,hand=[j[n] for n in ('LeftArm','LeftForeArm','LeftHand')]
+            support=blend*max(0,min(.86,axis.z))
+            grip=blade.head-axis.normalized()*.12
+            plant_chain(upper,lower,hand.head.lerp(grip,support))
+    return pose
 
 def actor(name):
     reset()
@@ -288,6 +383,13 @@ def actor(name):
     (RAW/'tints').mkdir(exist_ok=True)
     for o in parts:
         tint_material(o,tone,RAW/'tints')
+    if role=='long':
+        grip=bones(rig)['RightHand'].bone.head_local+V((0,-.018,-.04))
+        src.select([rig]);bpy.context.view_layer.objects.active=rig
+        bpy.ops.object.mode_set(mode='EDIT')
+        add_bone(rig,'RolandBlade','mixamorig:RightHand',grip,grip+V((0,0,.24)))
+        rig.data.edit_bones['RolandBlade'].use_deform=False
+        bpy.ops.object.mode_set(mode='OBJECT')
     joints=bones(rig)
     m=palette()
     all_pieces=[]
@@ -311,8 +413,18 @@ def actor(name):
             o.parent_bone=bone.name
             o.matrix_world=world
         all_pieces.extend(grouped)
-    if role in ('long','sabre','dagger'):
-        attach('RightHand',lambda:blade(m, {'long':1.14,'sabre':.78,'dagger':.52}[role],role=='dagger'),V((0,-.018,-.04)),.08)
+    if role=='long':
+        attach('RolandBlade',lambda:blade(m,1.14),V((0,0,0)))
+        for key,height in [('RolandEdgeHeel',.13),('RolandEdgeTip',1.14)]:
+            mark=bpy.data.objects.new(key,None)
+            bpy.context.scene.collection.objects.link(mark)
+            mark.location=rig.matrix_world@joints['RolandBlade'].bone.head_local+V((0,0,height))
+            bpy.context.view_layer.update()
+            world=mark.matrix_world.copy()
+            mark.parent=rig;mark.parent_type='BONE';mark.parent_bone='RolandBlade';mark.matrix_world=world
+            all_pieces.append(mark)
+    elif role in ('sabre','dagger'):
+        attach('RightHand',lambda:blade(m,.78 if role=='sabre' else .52,role=='dagger'),V((0,-.018,-.04)),.08)
     if role=='dagger':
         attach('LeftHand',lambda:blade(m,.49,True),V((0,-.016,-.06)),-.12)
     if role=='staff':
@@ -340,7 +452,7 @@ def actor(name):
         bpy.context.scene.render.fps=24
         soles=sole_landmarks(rig,parts)
         ref=Capture(ACTORS/'anims.glb')
-        retarget(name,rig,ref,ACTORS/f'{source}.glb',soles,extra=ROLAND_CLIPS)
+        retarget(name,rig,ref,ACTORS/f'{source}.glb',soles,extra={**ROLAND_CLIPS,'pose':roland_motion()})
         ref.close()
         bpy.context.scene.frame_set(0)
     src.export(ACTORS/f'{name}.glb',[rig,*parts,*all_pieces,*parents],name=='oathroland')

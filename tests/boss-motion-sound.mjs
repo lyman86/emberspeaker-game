@@ -58,18 +58,18 @@ console.log('Boss voice cues: original Stag audio, map-scoped preload, embedded 
 
 const moonVoices=[];
 const roland={type:'oathroland',T:{episode:8},pos:new T.Vector3(),game:{time:10,audio:{
- overrides:{bv_oathroland_kneel:clip,bv_oathroland_return:clip},
+ overrides:{bv_oathroland_edict:clip,bv_oathroland_verdict:clip},
  play(key,_,__,options){moonVoices.push([key,options?.voice]);return {stop(){}};},
 }}};
-bossTell(roland,'kneel','ms_blade',.81);
+bossTell(roland,'edict','ms_blade',.81);
 roland.game.time+=2.97;
-bossTell(roland,'return','ms_return',.81);
-assert.deepEqual(moonVoices,[['bv_oathroland_kneel',true],['bv_oathroland_return',true]]);
+bossTell(roland,'verdict','ms_return',.81);
+assert.deepEqual(moonVoices,[['bv_oathroland_edict',true],['bv_oathroland_verdict',true]]);
 await a.prepare('moonwood',8,[{type:'moontwin_l'},{type:'moontwin_r'}]);
 assert(a.overrides.bv_moontwin_l_blade&&a.overrides.bv_moontwin_r_binding);
-assert(!a.overrides.bv_oathroland_kneel);
+assert(!a.overrides.bv_oathroland_edict);
 await a.prepare('oathhall',8,[{type:'oathroland'}]);
-assert(a.overrides.bv_oathroland_kneel&&a.overrides.bv_oathroland_return);
+assert(a.overrides.bv_oathroland_edict&&a.overrides.bv_oathroland_verdict);
 assert(!a.overrides.bv_moontwin_l_blade&&!a.overrides.bv_moontwin_r_binding);
 
 const mixed=new GameAudio(),gains=[],beds=[];
@@ -83,4 +83,4 @@ mixed.play('voice',new T.Vector3(19,0,0),1,{voice:true});
 assert(gains[0].vol<.51&&gains[1].vol>=.675);
 assert.equal(gains[1].rel,null);
 assert.deepEqual(beds,[.44,1]);
-console.log('Silvermoon voices: both first-phase Roland lines, two twin speakers, distance balance and temporary music ducking passed.');
+console.log('Silvermoon voices: both Roland lines, two twin speakers, distance balance and temporary music ducking passed.');

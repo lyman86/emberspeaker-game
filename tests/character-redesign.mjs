@@ -66,3 +66,36 @@ for(const key of ['snowyeti','winterabbess','saltqueen']){
 }
 for(const [map,expected] of [['camp',[]],['frostpass',['snowbeast']],['monastery',['winter_abbess_mist']],['salttomb',['salt_sovereign']]]){const spec=LEVELS[map]?.();assert(spec,map+' factory');const models=levelResources(spec,'mage').models;for(const file of ['snowbeast','winter_abbess_mist','salt_sovereign'])assert.equal(models.includes('mx:'+file),expected.includes(file),map+' only loads its own replacement characters');}
 console.log('Complete replacement characters: actual skinned poses, native clips, draw/download bounds, feet alignment, shared texture ownership and chapter-only loading passed.');
+
+{
+ const data=fs.readFileSync('public/assets/mx/oathroland.glb');
+ assert(data.length<3*1024*1024,'Roland stays within the chapter model budget');
+ assets.gltf.set('mx:oathroland',await loader.parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),''));
+ const actor=new Actor({assets},'oathroland'),tip=actor.bone('RolandEdgeTip'),heel=actor.bone('RolandEdgeHeel');
+ const backFoot=actor.bone('mixamorigLeftFoot');
+ assert(tip&&heel&&backFoot);
+ const moves=[['oathParry',.42],['oathThrust',.48],['oathPress',.60],['oathDraw',.52],['oathVerdict',.58],['oathBackCut',.46]];
+ const axis=()=>tip.getWorldPosition(new T.Vector3()).sub(heel.getWorldPosition(new T.Vector3()));
+ const directions=[];
+ for(const [name,wind] of moves){
+  assert(actor.duration(name)<.8,name+' finishes within 0.8 seconds at the authored rate');
+  actor.mixer.stopAllAction();actor.current=null;
+  actor.playTimed(name,wind);
+  actor.updateVisual(0);
+  const boot=backFoot.getWorldPosition(new T.Vector3());
+  for(let f=0;f<60;f++){
+   actor.updateVisual(wind/60);
+   assert(Math.abs(axis().length()-1.01*actor.model.scale.x)<.005,'blade ribbon markers stay on the steel');
+   const delta=backFoot.getWorldPosition(new T.Vector3()).sub(boot);
+   assert(Math.hypot(delta.x,delta.z)<.13,name+' keeps the rear boot planted: '+delta.toArray());
+  }
+  assert(Math.abs(actor.current.time-actor.duration(name)*actor.releaseAt(name))<.003,name+' reaches its authored contact frame on the gameplay beat');
+  const strike=axis().normalize();
+  directions.push(strike);
+ }
+ assert(directions[1].z>.93,'the prism strike is a forward thrust');
+ assert(directions[2].y<-.92,'the binding drives the blade towards the floor');
+ assert(directions[3].x<-.8&&directions[4].y<-.42&&directions[5].x>.83,'the forward and reverse cuts sweep in opposite directions around the descending verdict');
+ actor.dispose();
+ console.log('Roland: six brief native sword actions, planted rear foot, rigid trail anchors and synchronized release beats passed.');
+}

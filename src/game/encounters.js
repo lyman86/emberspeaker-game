@@ -7,17 +7,17 @@ export function poisonPool(g,at,r=3,duration=5,damage=10) {
   g.fx.add(dt=>{if(g.cinematic)return true;t+=dt;tick+=dt;if(tick>=0.5){tick=0;if(g.player.pos.distanceTo(c)<r)g.player.hurt(damage,c);}return t<duration;});
 }
 function strike(e,c,r,delay,damage,kind='poison') {
-  const g=e.game;
+  const g=e.game,serial=e.warcrySerial;
   g.fx.telegraph(c,r,delay,[1.6,0.3,0.1]);
-  g.after(delay,()=>{if(!e.alive||e.asleep)return;g.audio.play(kind==='poison'?'e_poison':'e_hit',c,0.5);g.fx.explode(c,r,kind,kind==='steel'?0.35:0.65);if(g.player.pos.distanceTo(c)<r)g.player.hurt(damage,c);});
+  g.after(delay,()=>{if(!e.alive||e.asleep||e.warcrySerial!==serial)return;g.audio.play(kind==='poison'?'e_poison':'e_hit',c,0.5);g.fx.explode(c,r,kind,kind==='steel'?0.35:0.65);if(g.player.pos.distanceTo(c)<r)g.player.hurt(damage,c);});
 }
 function leap(e,target,delay,radius,damage) {
-  const g=e.game,start=e.pos.clone(),end=target.clone();
+  const g=e.game,start=e.pos.clone(),end=target.clone(),serial=e.warcrySerial;
   e.actionLock=delay+0.6;e.face(target.x,target.z);e.play('leap',{once:true,restart:true,speed:0.85});
   strike(e,end,radius,delay,damage,'steel');
   g.after(delay-0.5,()=>{
-    if(!e.alive||e.asleep)return;let t=0,previous=0;
-    g.fx.add(dt=>{if(!e.alive||e.asleep){e.pos.y=0;return false;}if(g.cinematic)return true;t+=dt;const k=Math.min(1,t/0.5),step=k-previous;previous=k;
+    if(!e.alive||e.asleep||e.warcrySerial!==serial)return;let t=0,previous=0;
+    g.fx.add(dt=>{if(!e.alive||e.asleep||e.warcrySerial!==serial){e.pos.y=0;return false;}if(g.cinematic)return true;t+=dt;const k=Math.min(1,t/0.5),step=k-previous;previous=k;
       g.level.move(e.pos,(end.x-start.x)*step,(end.z-start.z)*step,e.radius);e.pos.y=Math.sin(k*Math.PI)*(e.type==='stag'?4:2);
       if(k===1)e.pos.y=0;return k<1;});
   });
@@ -48,9 +48,9 @@ export function plagueUpdate(e,dt,dist) {
     const c=p.pos.clone();
     if(e.type==='butcher'){
       e.actionLock=2.4;e.play('attack',{once:true,restart:true,speed:0.55});g.audio.play('e_butcher',e.pos);
-      const start=e.pos.clone(),dir=c.clone().sub(start).setY(0).normalize();
+      const start=e.pos.clone(),serial=e.warcrySerial,dir=c.clone().sub(start).setY(0).normalize();
       for(let i=1;i<=7;i++)g.fx.telegraph(start.clone().addScaledVector(dir,i*2),1.8,1,[1.6,0.25,0.1]);
-      g.after(1,()=>{if(!e.alive)return;let t=0,hit=false;g.fx.add(d=>{t+=d;g.level.move(e.pos,dir.x*22*d,dir.z*22*d,e.radius);if(!hit&&e.pos.distanceTo(p.pos)<3){hit=true;p.hurt(58,e.pos);}return e.alive&&t<0.7;});});
+      g.after(1,()=>{if(!e.alive||e.warcrySerial!==serial)return;let t=0,hit=false;g.fx.add(d=>{if(!e.alive||e.warcrySerial!==serial)return false;t+=d;g.level.move(e.pos,dir.x*22*d,dir.z*22*d,e.radius);if(!hit&&e.pos.distanceTo(p.pos)<3){hit=true;p.hurt(58,e.pos);}return e.alive&&t<0.7;});});
       strike(e,c,6,2,48,'steel');
       if(e.hp/e.maxHp<0.4){const corpse=g.corpses().find(o=>o.pos.distanceTo(e.pos)<12);if(corpse){corpse.consume();e.hp=Math.min(e.maxHp,e.hp+e.maxHp*0.12);g.fx.pillar(e.pos,'blood',40,5);g.ui.toast('缝合屠夫吞食尸体恢复生命');}}
     } else {

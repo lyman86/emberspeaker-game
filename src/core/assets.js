@@ -22,7 +22,8 @@ export class Assets {
         if (!this.pending.has(name)) this.pending.set(name, (async () => {
         const url = name.startsWith('mx:') ? 'mx/'+name.slice(3)+'.glb' : name.startsWith('ph:') ? 'ph/'+name.slice(3)+'.glb' : name==='Skeleton_Arrow' ? 'weapons/'+name+'.gltf' : 'props/'+name+'.glb';
         const forgeActor = FORGE_ACTORS.has(name), forgeArt = forgeActor || name.startsWith('forge_');
-        const g = await this.loader.loadAsync(BASE + url + (forgeActor ? '?v=forge3' : forgeArt ? '?v=forge2' : ''));
+        const revision = name === 'mx:oathroland' ? '?v=duel3' : forgeActor ? '?v=forge3' : forgeArt ? '?v=forge2' : '';
+        const g = await this.loader.loadAsync(BASE + url + revision);
         const mx = name.startsWith('mx:') || name.startsWith('ph:');
         g.scene.traverse((o) => {
           if (o.isMesh) {

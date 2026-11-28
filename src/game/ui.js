@@ -19,6 +19,7 @@ export class UI {
   constructor(game) {
     this.game = game;
     this.numbers = [];
+    this.stunBadges = new Map();
     this.typing = null;
     this.labels = [];
     this.el = {
@@ -154,7 +155,7 @@ export class UI {
       const upgrade=canUpgradeSlot(s.slot),rank=pl.rank(s);
       const lock=pl.unlocked(s)?`<div class="meta">${upgrade?`第 ${rank} / 5 阶`:'基础技能 · 固定效果，无需加点'}</div>`:`<div class="lockline">需要等级 ${s.unlock}${upgrade?'，点击技能上方 + 学习':''}（当前 ${pl.level}）</div>`;
       const next=upgrade&&rank<5?`<div class="hb">下一阶：${s.rankDescriptions[rank]}<br>需要等级 ${requiredLevel(s,rank+1)} · 1 技能点</div>`:'';
-      return box(s.name, s.desc, s.key, `<div class="meta">${meta.join(' · ')}</div>${lock}${next}`);
+      return box(s.name, s.id==='warcry'?s.rankDescriptions[Math.max(0,rank-1)]:s.desc, s.key, `<div class="meta">${meta.join(' · ')}</div>${lock}${next}`);
     }
     if (t.dataset.potion) {
       const k = t.dataset.potion, n = pl.potions[k];
@@ -837,13 +838,22 @@ export class UI {
       const line=speaker?.battleLine,spoken=line?.text&&line.until>g.time?`「${line.text}」`:'';
       if(this.el.bossLine.textContent!==spoken)this.el.bossLine.textContent=spoken;
       this.el.bossLine.hidden=!spoken;
-      const poise=this.el.bossDetails.querySelector('.poise-track');poise.hidden=!t.finale?.cast?.interruptible&&!(t.type==='oathroland'&&t.moon?.cast?.kind==='oath')&&!['stag','blackknight','ironking','saltpriest','saltqueen','winterabbess'].includes(t.type);poise.querySelector('i').style.width=((t.poise??t.moon?.cast?.poise??t.stag?.poise??t.iron?.poise??t.salt?.poise??t.winter?.poise??0)*100)+'%';
+      const poise=this.el.bossDetails.querySelector('.poise-track');poise.hidden=!t.finale?.cast?.interruptible&&!(t.type==='oathroland'&&t.moon?.cast?.kind==='seizure')&&!['stag','blackknight','ironking','saltpriest','saltqueen','winterabbess'].includes(t.type);poise.querySelector('i').style.width=((t.poise??t.moon?.cast?.sealProgress??t.moon?.cast?.poise??t.stag?.poise??t.iron?.poise??t.salt?.poise??t.winter?.poise??0)*100)+'%';
       el.target.classList.remove('hidden');
       el.target.classList.toggle('boss', !!t.T.boss||t.type==='butcher');
       el.target.classList.toggle('elite',t.type==='butcher');
       el.target.querySelector('.name').textContent = t.name;
       el.target.querySelector('i').style.width = Math.max(0, (t.hp / t.maxHp) * 100) + '%';
     } else el.target.classList.add('hidden');
+  }
+
+  markStunned(enemy) {
+    if (this.stunBadges.has(enemy)) return;
+    const el = h('div','stun-badge','<span aria-hidden="true">✦</span>眩晕');
+    let head = null;
+    enemy.model.traverse(bone => { if (!head && bone.isBone && /head$/i.test(bone.name)) head = bone; });
+    this.stunBadges.set(enemy, { el, head });
+    this.el.dmg.appendChild(el);
   }
 
   update(dt) {
@@ -861,6 +871,16 @@ export class UI {
       const k = n.t / 0.9;
       n.el.style.transform = `translate(${s.x + n.vx * k}px, ${s.y - 60 * (1 - (1 - k) ** 2)}px) translate(-50%,-50%) scale(${k < 0.12 ? 0.6 + k * 5 : 1.2 - k * 0.3})`;
       n.el.style.opacity = k > 0.6 ? 1 - (k - 0.6) / 0.4 : 1;
+    }
+    for (const [enemy,{el,head}] of this.stunBadges) {
+      if (!enemy.alive || !(enemy.warcryUntil>g.time) || !enemy.root.parent) {
+        el.remove();this.stunBadges.delete(enemy);continue;
+      }
+      if (head) { head.getWorldPosition(_p);_p.y += .72 * enemy.scale; }
+      else { _p.copy(enemy.pos);_p.y += 2.55 * enemy.scale; }
+      const point=g.gfx.project(_p,_o);
+      el.hidden=!point.visible||!enemy.root.visible||g.cinematic;
+      if(!el.hidden)el.style.transform=`translate(${point.x}px,${point.y}px) translate(-50%,-100%)`;
     }
     this.updateGearOffer(dt);
     this.updateLootSummary();

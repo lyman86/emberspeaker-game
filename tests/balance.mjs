@@ -8,6 +8,15 @@ import {ENEMY_TYPES} from '../src/game/enemy.js';
 import {portalAvailable,TRANSITIONS} from '../src/game/portals.js';
 import {createPortal} from '../src/game/portal-art.js';
 const noop=()=>{},oldRandom=Math.random;let seed=19;Math.random=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
+for(let level=1;level<=30;level++){
+ const base=cls=>{
+  const p=Object.assign(Object.create(Player.prototype),{cls,C:CLASSES[cls],level,equip:{},buffs:{},game:{}});
+  p.recalc();return p;
+ };
+ const fighter=base('warrior'),mage=base('mage');
+ assert.equal(fighter.maxHp,mage.maxHp*2,`Lv.${level} warrior has double the mage's unmodified health`);
+ assert(fighter.dr>mage.dr&&fighter.speed>mage.speed&&fighter.atkSpeed>mage.atkSpeed);
+}
 const results=[];
 for(const cls of Object.keys(CLASSES))for(const level of [6,10,13,16,18]){
  const tiers=[];
@@ -30,6 +39,7 @@ for(const [type,level] of [['boss',6],['stag',10],['ironking',13],['saltqueen',1
  const standard=incomingDamage(120,p,{kind:'heavy',level});
  const damage=incomingDamage(120,p,bossAttack(e));
  if(type==='boss'){assert.equal(damage,standard);assert.equal(e.T.hp,3000);}
+ else if(type==='oathroland')assert(Math.abs(damage/standard-.912)<1e-6,'Roland keeps the same cadence with 20% less incoming damage');
  else assert(damage>standard&&damage<p.maxHp*.5,type+' heavy damage matters without a one-hit kill');
 }
 const previousBossHp={stag:20200,blackknight:7900,ironking:33200,saltpriest:12000,saltqueen:53000,hookcaptain:13800,angler:82000,frostgiant:19800,winterabbess:97500,lavagolem:32500,forgeking:120000,oathroland:130000,moontwin_l:27200,moontwin_r:25600};

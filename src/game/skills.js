@@ -291,20 +291,24 @@ function teleport(game, pl, aim, pal, sound) {
 }
 
 // ============================================================================= WARRIOR (rage)
+// War Cry durations by rank for normal, elite and boss enemies.
+const WARCRY_STUN = [
+  [.90, 1.30, 1.50], [1.10, 1.60, 1.90], [1.30, 1.90, 2.30], [1.50, 2.20, 2.70], [1.70, 2.50, 3.10],
+];
 const WARRIOR = [
   {
-    id: 'cleave', name: '猛砍', cost: 0, cd: 0.5, unlock: 1, anim: 'atk_cleave', windup: 0.24, lock: 0.46, melee: 3.4, primary: true,
+    id: 'cleave', name: '猛砍', cost: 0, cd: 0.46, unlock: 1, anim: 'atk_cleave', windup: 0.22, lock: 0.43, melee: 3.8, primary: true,
     desc: '挥动战锤横扫前方的敌人，每命中一个敌人获得怒气。',
     icon: ICON('<path d="M8 30 Q20 4 34 14" fill="none" stroke="#ffe0b0" stroke-width="4" stroke-linecap="round"/><path d="M28 6 l8 2 -4 7z" fill="#ccc"/>', ['#7a1a0a', '#1d0503']),
     fire(game, pl) {
       game.audio.play('swing', pl.pos);
-      game.fx.slash(pl.pos, pl.facing, { r: 3.4, arc: 2.4, color: [2.2, 1.9, 1.6] });
-      const hit = meleeHit(game, pl, { range: 3.4, arc: 2.4, dmg: () => pl.roll(16, 22), knock: 1 });
-      pl.gainRes(hit.length * 9 + (hit.length ? 3 : 0));
+      game.fx.slash(pl.pos, pl.facing, { r: 3.8, arc: 2.4, color: [2.2, 1.9, 1.6] });
+      const hit = meleeHit(game, pl, { range: 3.8, arc: 2.4, dmg: () => pl.roll(18, 25), knock: 1 });
+      pl.gainRes(hit.length * 10 + (hit.length ? 4 : 0));
     },
   },
   {
-    id: 'slam', name: '裂地猛击', cost: 25, cd: 0.9, unlock: 1, anim: 'atk_slam', windup: 0.3, lock: 0.55,
+    id: 'slam', name: '裂地猛击', cost: 22, cd: 0.9, unlock: 1, anim: 'atk_slam', windup: 0.3, lock: 0.55,
     desc: '重锤砸地，裂地冲击沿直线前进，击晕路径上的敌人。',
     icon: ICON('<path d="M6 32 L34 32" stroke="#a8763a" stroke-width="3"/><path d="M12 32 L16 24 L20 30 L24 20 L28 32" fill="none" stroke="#ffb060" stroke-width="2.5"/><rect x="16" y="4" width="8" height="10" fill="#bbb"/>', ['#6a3a10', '#1a0d03']),
     fire(game, pl, aim) {
@@ -321,18 +325,18 @@ const WARRIOR = [
         if (i % 2) game.fx.chunks(p, 'rock', 2, 0.6);
         game.fx.shockwave(p, { r1: 2.6, dur: 0.25, strength: 0.025, y: 0.3 });
         game.fx.ground(p, { tex: 'ring_soft', color: [1.6, 0.8, 0.3], r0: 0.4, r1: 2.2, dur: 0.3, opacity: 0.6 });
-        for (const e of game.enemiesNear(p, 1.9)) if (!hit.has(e)) { hit.add(e); game.hurtEnemy(e, pl.roll(38, 50), { pal: 'steel', from: pl.pos, knock: 2, stun: 1.1 }); }
+        for (const e of game.enemiesNear(p, 1.9)) if (!hit.has(e)) { hit.add(e); game.hurtEnemy(e, pl.roll(42, 56), { pal: 'steel', from: pl.pos, knock: 2, stun: 1.1 }); }
       });
     },
   },
   {
-    id: 'warcry', name: '战吼', cost: 0, cd: 12, unlock: 2, anim: 'atk_cry', windup: 0.25, lock: 0.6, self: true,
-    desc: '发出震天怒吼：获得 30 怒气，6 秒内伤害提高 30%、护甲提高 50%。',
+    id: 'warcry', name: '战吼', cost: 0, cd: 11, unlock: 2, anim: 'atk_cry', windup: 0.25, lock: 0.6, self: true,
+    desc: '击晕周围敌人并打断动作。获得 35 怒气，6 秒内伤害提高 30%、护甲提高 50%。',
     icon: ICON('<path d="M10 14 Q20 2 30 14 Q20 24 10 14z" fill="#ffcf9a"/><path d="M8 24 Q20 34 32 24" fill="none" stroke="#ff7040" stroke-width="3"/><path d="M5 30 Q20 42 35 30" fill="none" stroke="#ff5030" stroke-width="2"/>', ['#8a1a10', '#200503']),
     fire(game, pl) {
       const warlord = pl.has('warlord');
       pl.buff('warcry', warlord ? 12 : 6, { dmg: 0.3, armor: 0.5 });
-      pl.gainRes(30);
+      pl.gainRes(35);
       if (warlord) pl.heal(pl.maxHp * 0.25);
       game.audio.play('warcry', pl.pos, 0.9);
       game.fx.ground(pl.pos, { tex: 'ring', color: [3, 0.8, 0.3], r0: 1, r1: 9, dur: 0.6 });
@@ -340,11 +344,14 @@ const WARRIOR = [
       game.particles.emit({ pos: { x: pl.pos.x, y: 1.6, z: pl.pos.z }, count: 40, speed: [3, 9], life: [0.3, 0.6], size: [0.3, 0.7], c0: [3, 1, 0.3], c1: [0.8, 0.1, 0], tex: 'streak', align: true });
       game.gfx.addShake(0.4);
       game.fx.shockwave(pl.pos, { r1: 16, dur: 0.6, strength: 0.06, y: 1.4 });
-      for (const e of game.enemiesNear(pl.pos, 7)) e.stun?.(0.8);
+      const [normal, elite, boss] = WARCRY_STUN[pl.rank(this)-1];
+      for (const e of game.enemiesNear(pl.pos, 7)) {
+        if (game.level.clear(pl.pos.x, pl.pos.z, e.pos.x, e.pos.z, .18)) e.warcryStun?.(e.T?.boss ? boss : e.T?.tough ? elite : normal);
+      }
     },
   },
   {
-    id: 'whirlwind', name: '旋风斩', cost: 35, cd: 4, unlock: 3, anim: 'atk_spin', windup: 0.1, lock: 0.95, self: true,
+    id: 'whirlwind', name: '旋风斩', cost: 30, cd: 3.8, unlock: 3, anim: 'atk_spin', windup: 0.1, lock: 0.95, self: true,
     desc: '高速旋转，连续三次斩击周围所有敌人。',
     icon: ICON('<circle cx="20" cy="20" r="12" fill="none" stroke="#ffe0b0" stroke-width="3" stroke-dasharray="14 6"/><circle cx="20" cy="20" r="5" fill="#ffb060"/>', ['#6a2a0a', '#1a0803']),
     fire(game, pl) {
@@ -352,20 +359,20 @@ const WARRIOR = [
       if (butcher) pl.lock = 1.8;
       for (let i = 0; i < n; i++) game.after(i * 0.3, () => {
         game.audio.play('swing', pl.pos);
-        game.fx.slash(pl.pos, pl.facing + i * 2.1, { r: 4, arc: 6.2, dur: 0.28, color: [2.2, 1.8, 1.4], tex: 'slash2' });
+        game.fx.slash(pl.pos, pl.facing + i * 2.1, { r: 4.5, arc: 6.2, dur: 0.28, color: [2.2, 1.8, 1.4], tex: 'slash2' });
         game.smoke.emit({ pos: { x: pl.pos.x, y: 0.3, z: pl.pos.z }, count: 4, radius: 2.5, ring: true, speed: [1, 3], life: [0.5, 0.9], size: [1, 2], c0: [0.25, 0.21, 0.18], c1: [0.1, 0.09, 0.08], alpha: 0.4, tex: 'smoke', grow1: 1.4 });
         game.fx.shockwave(pl.pos, { r1: 6, dur: 0.3, strength: 0.018, y: 1 });
-        const hit = meleeHit(game, pl, { range: 4, arc: 7, dmg: () => pl.roll(18, 24), knock: 0.8 });
+        const hit = meleeHit(game, pl, { range: 4.5, arc: 7, dmg: () => pl.roll(19, 26), knock: 0.8 });
         if (butcher) pl.gainRes(hit.length * 2);
       });
     },
   },
   {
-    id: 'leap', name: '跃击', cost: 40, cd: 8, unlock: 4, anim: 'atk_leap', windup: 0.05, lock: 0.75,
+    id: 'leap', name: '跃击', cost: 34, cd: 7.2, unlock: 4, anim: 'atk_leap', windup: 0.05, lock: 0.75,
     desc: '跃向目标位置猛砸地面，对落点周围的敌人造成巨大伤害并击退。',
     icon: ICON('<path d="M6 32 Q16 0 30 26" fill="none" stroke="#ffd080" stroke-width="2.5" stroke-dasharray="3 3"/><circle cx="30" cy="28" r="6" fill="#ff8a3a"/>', ['#7a3a0a', '#1d0903']),
     fire(game, pl, aim) {
-      const from = pl.pos.clone(), dir = towards(pl, aim, 12);
+      const from = pl.pos.clone(), dir = towards(pl, aim, 13);
       const to=game.level.displacement(from,from.clone().add(dir),pl.radius??0.8);
       pl.face(to.x, to.z); pl.stop(); pl.invuln = 0.7;
       game.audio.play('swing', pl.pos);
@@ -384,19 +391,19 @@ const WARRIOR = [
         game.fx.chunks(to, 'rock', 10, 1);
         game.audio.play('meteorhit', to, 0.8);
         game.gfx.addShake(0.9); game.hitStop(0.06);
-        for (const e of game.enemiesNear(to, R)) game.hurtEnemy(e, pl.roll(70, 92), { pal: 'steel', from: to, knock: 3.5, stun: 1 });
+        for (const e of game.enemiesNear(to, R)) game.hurtEnemy(e, pl.roll(77, 100), { pal: 'steel', from: to, knock: 3.5, stun: 1 });
         return false;
       });
     },
   },
   {
-    id: 'charge', name: '冲锋', cost: 0, cd: 5, unlock: 1, anim: 'Running_A', windup: 0, lock: 0.25, instant: true,
-    desc: '向前冲锋，撞开路径上的敌人并获得 15 怒气。',
+    id: 'charge', name: '冲锋', cost: 0, cd: 4.5, unlock: 1, anim: 'Running_A', windup: 0, lock: 0.25, instant: true,
+    desc: '向前冲锋，撞开路径上的敌人并获得 20 怒气。',
     icon: ICON('<path d="M5 20 H28" stroke="#ffd0a0" stroke-width="4"/><path d="M26 12 L36 20 L26 28z" fill="#ff9a50"/><path d="M5 13 H18M5 27 H18" stroke="#ff9a5088" stroke-width="2"/>', ['#6a2a0a', '#1a0803']),
     fire(game, pl, aim) {
       game.audio.play('swing', pl.pos);
-      dash(game, pl, aim, { dist: 10, dur: 0.36, dmg: () => pl.roll(10, 14), stun: 0.8, run: true, ghost: [1.2, 0.45, 0.15] });
-      pl.gainRes(15);
+      dash(game, pl, aim, { dist: 11, dur: 0.36, dmg: () => pl.roll(13, 18), stun: 0.8, run: true, ghost: [1.2, 0.45, 0.15] });
+      pl.gainRes(20);
     },
   },
 ];
@@ -530,11 +537,11 @@ const PALADIN = [
     },
   },
   {
-    id: 'shield', name: '圣光护盾', cost: 25, cd: 14, unlock: 2, anim: 'atk_powerup', windup: 0.2, lock: 0.5, self: true,
-    desc: '获得吸收 40% 最大生命值伤害的圣光护盾，持续 8 秒。',
+    id: 'shield', name: '圣光护盾', cost: 25, cd: 21, unlock: 2, anim: 'atk_powerup', windup: 0.2, lock: 0.5, self: true,
+    desc: '获得吸收 26% 最大生命值伤害的圣光护盾，持续 8 秒。',
     icon: ICON('<path d="M20 4 L33 9 Q33 26 20 35 Q7 26 7 9z" fill="#ffe8a066" stroke="#fff4c0" stroke-width="2.5"/>', ['#8a7a2a', '#201a05']),
     fire(game, pl) {
-      const amt = pl.maxHp * 0.4 * (pl.has('aegis') ? 2 : 1);
+      const amt = pl.maxHp * 0.26 * (pl.has('aegis') ? 1.5 : 1);
       pl.shield = amt; pl.buff('shield', 8, {});
       game.audio.play('levelup', pl.pos, 0.5);
       game.fx.pillar(pl.pos, 'holy', 60, 6);
@@ -543,11 +550,11 @@ const PALADIN = [
     },
   },
   {
-    id: 'heal', name: '治疗之光', cost: 30, cd: 10, unlock: 3, anim: 'atk_cast', windup: 0.25, lock: 0.5, self: true,
-    desc: '圣光爆发：回复 35% 最大生命，并灼烧周围的亡灵。',
+    id: 'heal', name: '治疗之光', cost: 30, cd: 16, unlock: 3, anim: 'atk_cast', windup: 0.25, lock: 0.5, self: true,
+    desc: '圣光爆发：回复 23% 最大生命，并灼烧周围的敌人。',
     icon: ICON('<path d="M20 6 V34 M6 20 H34" stroke="#fff8d0" stroke-width="6"/><circle cx="20" cy="20" r="14" fill="none" stroke="#ffd060" stroke-width="2"/>', ['#9a8a2a', '#221f05']),
     fire(game, pl) {
-      pl.heal(pl.maxHp * 0.35);
+      pl.heal(pl.maxHp * 0.23);
       game.audio.play('potion', pl.pos); game.audio.play('levelup', pl.pos, 0.4);
       game.fx.pillar(pl.pos, 'holy', 70, 9);
       game.fx.column(pl.pos, { color: [1.8, 1.6, 0.8], r: 1.3, h: 10, dur: 0.9, flow: [0, -1.6] });
@@ -571,7 +578,7 @@ const PALADIN = [
         if (Math.random() < 0.8) game.particles.emit({ pos: { x: c.x, y: 0.2, z: c.z }, count: 1, radius: R * 0.9, flat: true, speed: [0, 0.3], up: 2.5, life: [0.6, 1.2], size: [0.25, 0.5], c0: H.core, c1: H.cool, tex: 'glint', spin: [1, 3] });
         if (tick > 0.5) { tick = 0;
           for (const e of game.enemiesNear(c, R)) game.hurtEnemy(e, pl.roll(10, 14, 'holy'), { pal: 'holy', quiet: true });
-          if (pl.pos.distanceTo(c) < R) pl.heal(pl.maxHp * 0.02); }
+          if (pl.pos.distanceTo(c) < R) pl.heal(pl.maxHp * 0.012); }
         return t < 5;
       });
     },
@@ -712,7 +719,7 @@ function ultimate(g,p,aim,cls,rank) {
   if(cls==='warrior') {
     let jumpTime=0;p.invuln=Math.max(p.invuln,0.8);p.lock=Math.max(p.lock??0,.75);
     g.fx.add(dt=>{jumpTime+=dt;const k=Math.min(1,jumpTime/0.7);p.pos.lerpVectors(origin,c,k);p.pos.y=Math.sin(k*Math.PI)*5;if(k>=1){p.pos.y=0;return false;}return true;},()=>{p.pos.y=0;});
-    const hit=()=>{g.fx.explode(c,9,'fire',.75);g.fx.chunks(c,'rock',18,1.5);areaDamage(g,p,c,11,100,130,'fire');};
+    const hit=()=>{g.fx.explode(c,9,'fire',.75);g.fx.chunks(c,'rock',18,1.5);areaDamage(g,p,c,11,112,146,'fire');};
     g.fx.telegraph(c,11,0.7,[3,0.5,0.1]);g.after(0.7,hit);
     for(let i=0;i<6;i++) for(let j=1;j<=5;j++) g.after(0.7+j*0.12,()=>{
       const q=c.clone().add(V(Math.sin(i*Math.PI/3)*j*2,0,Math.cos(i*Math.PI/3)*j*2));
@@ -739,7 +746,7 @@ function ultimate(g,p,aim,cls,rank) {
     for(let i=0;i<8;i++)g.after(i*0.28,()=>{
       const enemies=g.enemiesNear(c,16), q=(enemies[i%Math.max(1,enemies.length)]?.pos??c).clone();
       judgmentBeam(g,q);g.fx.explode(q,3,'holy',0.35);
-      if(g.enemiesNear(q,4).length)p.heal(p.maxHp*0.035);
+      if(g.enemiesNear(q,4).length)p.heal(p.maxHp*0.022);
       areaDamage(g,p,q,4,55,75,'holy',rank>=3?1.5:0);
     });
     if(rank>=5)p.buff('divineWings',6,{});
@@ -766,6 +773,14 @@ for(const [cls,list] of Object.entries(CLASS_SKILLS)) {
     s.third??='冷却时间缩短 15%。';
     s.fifth??='单次释放的伤害、治疗和护盾效果比第 1 阶提高 75%。';
     s.rankDescriptions=[s.desc,'伤害、治疗和护盾效果比第 1 阶提高 20%。',s.third,'伤害、治疗和护盾效果比第 1 阶提高 40%。',s.fifth];
+    if(s.id==='warcry'){
+      const changes=[s.desc,'伤害和护甲加成比第 1 阶提高 20%。',s.third,
+        '伤害和护甲加成比第 1 阶提高 40%。','伤害和护甲加成比第 1 阶提高 75%。'];
+      s.rankDescriptions=changes.map((text,i)=>{
+        const [normal,elite,boss]=WARCRY_STUN[i].map(seconds=>seconds.toFixed(2));
+        return `${text} 眩晕时间（秒） · 普通 ${normal} / 精英 ${elite} / Boss ${boss}`;
+      });
+    }
     const fire=s.fire;
     s.fire=function(g,p,aim){
       const rank=p.rank(s);

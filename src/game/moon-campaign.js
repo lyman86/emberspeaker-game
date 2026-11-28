@@ -313,7 +313,7 @@ export class MoonCampaign extends ForgeCampaign {
      p.x=Math.max(64.9,Math.min(95.1,p.x));
      for(const gate of OATH_GATES)lv.closeGate(gate);
     }
-    g.audio.setMood('moon_duel');u.banner(e.name,'认准四枚誓印 · 避开落刀后反击');
+    g.audio.setMood('moon_duel');u.banner(e.name,'剑路亮起就侧移 · 踩亮印可破招');
    }finally{this._moonBusy=false;}
    return;
   }

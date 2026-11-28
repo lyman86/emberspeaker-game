@@ -124,8 +124,8 @@ def line(key,filename,cue,windup,trigger,pitch,take,room):
     return filename,audio/path
 
 paths=[
- line('oathroland_kneel','DL SILENCE.wav','blade',1.36,.10,.91,1.38,1.0),
- line('oathroland_return','DL TIME IS UP.wav','return',1.25,.10,.96,1.19,1.0),
+ line('oathroland_edict','DL SILENCE.wav','blade',1.36,.10,.91,1.38,1.0),
+ line('oathroland_verdict','DL TIME IS UP.wav','return',1.25,.10,.96,1.19,1.0),
  line('moontwin_l_blade','DL NOT WELCOME.wav','twin',1.18,.08,.89,2.07,.73),
  line('moontwin_r_binding','DL BE AFRAID.wav','twin',1.18,.08,1.10,1.17,.89),
 ]

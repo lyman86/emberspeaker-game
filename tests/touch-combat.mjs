@@ -3,7 +3,8 @@ import { Vector3 } from 'three';
 import { bindTouchAction, TouchControls } from '../src/game/touch.js';
 import { Player } from '../src/game/player.js';
 import { CLASSES } from '../src/game/classes.js';
-import { SKILL } from '../src/game/skills.js';
+import { CLASS_SKILLS, SKILL } from '../src/game/skills.js';
+import { Ally } from '../src/game/ally.js';
 
 {
   const button = Object.assign(new EventTarget(), {tagName:'BUTTON'});
@@ -83,12 +84,15 @@ console.log('Secondary pointer actions, duplicate click suppression, planted cas
   };
   assert(paladin.castSlot(3,aim));
   assert.equal(paladin.cds.heal,paladin.skillCooldown(skill),'the first input starts the cooldown');
+  const [shield, heal]=CLASS_SKILLS.paladin.slice(2,4);
+  assert.deepEqual([shield.cd, heal.cd],[21,16]);
+  assert(Math.abs(paladin.cds.heal-10.88)<1e-8,'healing still receives rank and gear cooldown reductions');
   for(let i=0;i<20;i++){
     assert.equal(paladin.castSlot(3,aim),false);
     step();
   }
   assert.equal(heals.length,1,'rapid inputs cannot cause or schedule a second rank-five release during cooldown');
-  assert.equal(heals[0],paladin.maxHp*.35*1.75);
+  assert.equal(heals[0],paladin.maxHp*.23*1.75);
   while(paladin.cds.heal>0)step();
   assert.equal(heals.length,1,'a key pressed during cooldown is not buffered');
   assert(paladin.castSlot(3,aim),'a new press after cooldown can cast again');
@@ -96,3 +100,44 @@ console.log('Secondary pointer actions, duplicate click suppression, planted cas
   assert.equal(heals.length,2);
 }
 console.log('Rank-five skill releases once under rapid inputs and accepts a new cast only after cooldown.');
+
+// Recover the cost of the failed attempt once, preserving legitimate loot and inventory.
+for (const cls of Object.keys(CLASSES)) {
+  const game={...g,time:1};
+  const slots=CLASS_SKILLS[cls], player=Object.assign(Object.create(Player.prototype),{
+    cls,C:CLASSES[cls],level:30,equip:{},game,play:noop,showShield:noop,pos:new Vector3(),
+    buffs:{warcry:{armor:.5}},shield:100,potions:{hp:4,mp:2},alive:true,lock:1,pending:{},queued:{},manualMove:{},
+    cds:Object.fromEntries(slots.map(s=>[s.id,s.cd])),
+  });
+  player.recalc();
+  player.hp=1;player.mp=0;player.usePotion('hp');game.time+=12;player.potionCd=0;player.usePotion('mp');
+  player.potions.hp++;player.alive=false;
+  const start=new Vector3(10,0,14);
+  player.revive(start);
+  assert.deepEqual(player.cds,{});
+  assert.deepEqual(player.potions,{hp:5,mp:2});
+  assert.equal(player.potionCd,0);
+  assert.equal(player.hp,player.maxHp);
+  assert(player.pos.equals(start)&&!player.pending&&!player.queued&&!player.manualMove&&!player.shield);
+  player.revive(start);
+  assert.deepEqual(player.potions,{hp:5,mp:2},'retry cannot refund the same potions twice');
+}
+
+{
+  let explosions=0;
+  const game={...g,particles:{emit:noop},fx:{explode:()=>explosions++},enemiesNear:()=>[]};
+  const golem=()=>Object.assign(Object.create(Ally.prototype),{game,alive:true,explodeOnDeath:true,hp:800,pos:new Vector3(),play:noop});
+  const orphan=golem();orphan.expire({explode:false});
+  assert(!orphan.alive&&orphan.state==='dead'&&orphan.hp===0);
+  assert.equal(explosions,0,'the necromancer dying cannot trigger a final attack by its golem');
+  golem().expire();assert.equal(explosions,1,'normal expiration retains the rank-five effect');
+}
+
+{
+  const hp=600,game={...g,time:0,fx:{pillar:noop,shockwave:noop}};
+  const p={maxHp:hp,rank:()=>5,buff:noop,showShield:noop,has:()=>false};
+  SKILL.shield.fire(game,p,new Vector3());assert.equal(p.shield,hp*.26*1.75);
+  p.has=flag=>flag==='aegis';
+  SKILL.shield.fire(game,p,new Vector3());assert.equal(p.shield,hp*.26*1.5*1.75);
+}
+console.log('All classes retry without cooldowns or duplicate potion refunds; rank-five shield and necromancer summon cleanup passed.');

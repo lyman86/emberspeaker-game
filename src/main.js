@@ -255,6 +255,7 @@ class Game {
     } else if (save || import.meta.env.DEV && params.has('qa')) {
       this.ui.fade(false);
       this.player.chillUntil=0;this.player.chillStacks=0;this.audio.setMood(this.level.spec.audio);
+    this.save(true);
       this.ui.setQuest(save?.quest?.[0] ?? '午夜钟声', save?.quest?.[1] ?? '');
       this.ui.banner(this.level.spec.name, '继续冒险');
       if(this.story.stage==='done')this.story.quest();
@@ -609,7 +610,15 @@ class Game {
     this.story.onKill(e);
   }
 
+  get checkpoint() { return this._checkpoint; }
+  set checkpoint(at) {
+    this._checkpoint = at;
+    // Attempts refund spent potions. Pickups and shop purchases stay in inventory.
+    this.player.potionsUsed = { hp: 0, mp: 0 };
+  }
+
   onPlayerDeath() {
+    for (const ally of this.allies) ally.expire({explode:false});
     this.runDeaths=(this.runDeaths??0)+1;
     this.audio.setMood('none');
     this.after(1.6, () => this.ui.el.death.classList.remove('hidden'));
@@ -626,13 +635,15 @@ class Game {
       if(e.T.episode===7)clearForgeCast(e);
       if(e.T.episode===8)clearMoonCast(e);
       if(e.T.episode>=9)clearFinaleCast(e);
-      e.winterMinor=null;e.winterCd=2;e.harborMinor=null;e.harborCd=2;e.saltMinor=null;e.saltCd=2;e.ironMove=null;e.ironCd=2;e.stagger=0;e.frozen=0;e.slow=0;
+      e.winterMinor=null;e.winterCd=2;e.harborMinor=null;e.harborCd=2;e.saltMinor=null;e.saltCd=2;e.ironMove=null;e.ironCd=2;e.stagger=0;e.frozen=0;e.slow=0;e.warcryUntil=0;
       if (e.tag === 'summon') { e.dispose(); e.gone = true; continue; }
       if (e.T.boss) { e.asleep = true; e.hp = e.maxHp; e.summons = 0; e.phase=1; e.stag=null;e.iron=null;e.salt=null;e.harbor=null;e.winter=null;e.ironMove=null;e.intent='';e.barkUntil=0; e.bossT=1.2; e.specialCd=2; e.queue=[]; e.invulnerable = false; e.state = 'idle'; e.pos.copy(e.home); }
       else if (e.state !== 'dormant' && e.state !== 'rising') { e.state = 'idle'; e.pos.copy(e.home); e.hp = e.maxHp; }
     }
     this.enemies = this.enemies.filter((e) => !e.gone);
-    for (const a of this.allies) a.expire();
+    for (const a of this.allies) a.dispose();
+    this.allies = [];
+    this.input.swallow();this.touch?.reset();
     this.inside.clear();
     this.player.revive(this.checkpoint);
     if(this.level.id==='smelter'&&this.story.seventh.arena&&this.run?.mode!=='boss')this.level.openGate('forge_arena_gate');
@@ -641,6 +652,7 @@ class Game {
     this.gfx.snap(this.player.pos);
     this.fx.pillar(this.player.pos, 'fire', 80, 8);
     this.player.chillUntil=0;this.player.chillStacks=0;this.audio.setMood(this.level.spec.audio);
+    this.save(true);
   }
 
   torchAt(x, y, z, color, power) { this.level.torches.push({ x, y, z, color, power, seed: Math.random() * 60 }); }

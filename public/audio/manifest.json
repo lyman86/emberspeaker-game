@@ -1280,17 +1280,17 @@
       "wet": 0.12,
       "pitch": 0.045
     },
-    "bv_oathroland_kneel": {
+    "bv_oathroland_edict": {
       "files": [
-        "boss-cues/oathroland_kneel_room.wav"
+        "boss-cues/oathroland_edict_room.wav"
       ],
       "gain": 1.12,
       "wet": 0,
       "pitch": 0.008
     },
-    "bv_oathroland_return": {
+    "bv_oathroland_verdict": {
       "files": [
-        "boss-cues/oathroland_return_room.wav"
+        "boss-cues/oathroland_verdict_room.wav"
       ],
       "gain": 1.12,
       "wet": 0,
