@@ -402,7 +402,7 @@ export class Level {
     finaleScenery(this);episodeScenery(this);saltScenery(this);harborScenery(this);winterScenery(this);
   }
 
-  openGate(id, {instant=false} = {}) {
+  openGate(id, {instant=this.restoringStory} = {}) {
     const g = this.gates[id];
     if (!g || g.open) return;
     g.open = true;

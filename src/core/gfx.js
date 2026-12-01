@@ -18,13 +18,8 @@ export class Gfx {
   constructor(canvas, quality = 'high') {
     if (quality === true) quality = 'low';
     if (quality === false) quality = 'high';
-    this.quality = quality;
-    const low = (this.low = quality === 'low');
     const high = quality === 'high';
-    const Q = (this.Q = QUALITY[quality]);
-    this.resolutionScale = 1;
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: high, powerPreference: high ? 'high-performance' : 'default' }));
-    r.shadowMap.enabled = !low;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.15;
@@ -43,10 +38,7 @@ export class Gfx {
     this.hemi = new THREE.HemisphereLight(0x6f7fa8, 0x1a1410, 0.5);
     this.scene.add(this.hemi);
     this.key = new THREE.DirectionalLight(0x8fa6d8, 1.2);
-    this.key.castShadow = !low;
-    this.key.shadow.mapSize.setScalar(Q.shadowSize);
     this.key.shadow.autoUpdate = false;
-    this.key.shadow.needsUpdate = !low;
     const sc = this.key.shadow.camera;
     sc.left = -34; sc.right = 34; sc.top = 34; sc.bottom = -34; sc.near = 1; sc.far = 120;
     this.key.shadow.bias = -0.0006;
@@ -57,17 +49,22 @@ export class Gfx {
     this.playerLight = new THREE.PointLight(0xffb070, 0, 22, 1.6);
     this.scene.add(this.playerLight);
     this.fxLights = [];
-    for (let i = 0; i < (low ? 3 : 4); i++) {
+    for (let i = 0; i < 4; i++) {
       const l = new THREE.PointLight(0xffffff, 0, 20, 1.8);
       l.userData = { t: 0, dur: 0, peak: 0, follow: null };
       this.scene.add(l);
       this.fxLights.push(l);
     }
     this.torchLights = [];
-    for (let i = 0; i < (low ? 4 : 6); i++) {
+    for (let i = 0; i < 6; i++) {
       const l = new THREE.PointLight(0xff8a3c, 0, 26, 1.7);
-      // the nearest torches (pool slots 0..n) cast real shadows; the count never changes so shaders never recompile
-      if (i < Q.torchShadows) { l.castShadow = true; l.shadow.autoUpdate = false; l.shadow.mapSize.set(512, 512); l.shadow.bias = -0.004; l.shadow.normalBias = 0.05; l.shadow.camera.near = 0.3; l.shadow.camera.far = 26; l.shadow.radius = 3; }
+      l.shadow.autoUpdate = false;
+      l.shadow.mapSize.set(512, 512);
+      l.shadow.bias = -0.004;
+      l.shadow.normalBias = 0.05;
+      l.shadow.camera.near = 0.3;
+      l.shadow.camera.far = 26;
+      l.shadow.radius = 3;
       this.scene.add(l);
       this.torchLights.push(l);
     }
@@ -77,32 +74,59 @@ export class Gfx {
     this.torchAnchor = new THREE.Vector3(Infinity, 0, Infinity);
     this.time = 0;
 
-    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: high ? 4 : 0 });
-    if (Q.ao) rt.depthTexture = new THREE.DepthTexture(1, 1);
-    this.composer = new EffectComposer(r, rt);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    if (Q.ao) { this.ao = new AOPass(this.camera, { precise: high }); this.composer.addPass(this.ao); }
-    // screen-space distortion (shockwaves, heat haze): effect meshes write offsets into distortRT
     this.distortScene = new THREE.Scene();
     this.distortRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+    this.setQuality(quality);
+    window.addEventListener('resize', () => this.resize());
+  }
+
+  setQuality(quality) {
+    if (quality === this.quality) return;
+    const Q = (this.Q = QUALITY[quality]);
+    const high = quality === 'high', low = (this.low = quality === 'low');
+    this.quality = quality;
+    this.renderer.shadowMap.enabled = !low;
+    this.key.castShadow = !low;
+    this.key.shadow.dispose();
+    this.key.shadow.map = this.key.shadow.mapPass = null;
+    this.key.shadow.mapSize.setScalar(Q.shadowSize);
+    this.key.shadow.needsUpdate = !low;
+    this.keyShadowAt = this.torchShadowAt = 0;
+    this.torchLights.forEach((light, i) => {
+      light.visible = !low || i < 4;
+      light.castShadow = i < Q.torchShadows;
+      light.shadow.needsUpdate = light.castShadow;
+      if (!light.castShadow) {
+        light.shadow.dispose();
+        light.shadow.map = light.shadow.mapPass = null;
+      }
+    });
+    this.fxLights.forEach((light, i) => { light.visible = !low || i < 3; });
+    if (this.composer) {
+      for (const pass of this.composer.passes) pass.dispose();
+      this.composer.dispose();
+    }
+    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: high ? 4 : 0 });
+    if (Q.ao) rt.depthTexture = new THREE.DepthTexture(1, 1);
+    this.composer = new EffectComposer(this.renderer, rt);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    if (Q.ao) this.composer.addPass(new AOPass(this.camera, { precise: high }));
     this.distortPass = new ShaderPass(DistortShader);
     this.distortPass.uniforms.tDistort.value = this.distortRT.texture;
     this.distortPass.enabled = false;
     this.composer.addPass(this.distortPass);
-    if (!low) {
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.75, 0.7, 0.82);
-      this.composer.addPass(this.bloom);
-    }
+    this.bloom = low ? null : new UnrealBloomPass(new THREE.Vector2(1, 1), 0.75, 0.7, 0.82);
+    if (this.bloom) this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
-    if (!low) { this.grade = new GradePass(); this.composer.addPass(this.grade); }
+    this.grade = low ? null : new GradePass();
+    if (this.grade) this.composer.addPass(this.grade);
 
     this.resize();
-    window.addEventListener('resize', () => this.resize());
   }
 
   resize() {
     const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
-    const ratio = Math.min(window.devicePixelRatio, this.Q.ratio, Math.sqrt(this.Q.pixels / (w * h))) * this.resolutionScale;
+    const ratio = Math.min(window.devicePixelRatio, this.Q.ratio, Math.sqrt(this.Q.pixels / (w * h)));
     if (ratio !== this.renderer.getPixelRatio()) {
       this.renderer.setPixelRatio(ratio);
       this.composer.setPixelRatio(ratio);
@@ -111,14 +135,9 @@ export class Gfx {
     this.composer.setSize(w, h);
     if (this.quality === 'mid') this.bloom.setSize(w * ratio * 0.65, h * ratio * 0.65);
     if (!this.low) this.distortRT.setSize(Math.max(1, Math.floor(w * ratio * 0.4)), Math.max(1, Math.floor(h * ratio * 0.4)));
+    else this.distortRT.setSize(1, 1);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-  }
-
-  setResolutionScale(scale) {
-    if (scale === this.resolutionScale) return;
-    this.resolutionScale = scale;
-    this.resize();
   }
 
   setTorches(torches) {
@@ -143,7 +162,11 @@ export class Gfx {
   /** One-shot flash light for spells and explosions. */
   flash(pos, color, peak, dur = 0.4, dist = 22) {
     let best = this.fxLights[0];
-    for (const l of this.fxLights) if (l.userData.t >= l.userData.dur) { best = l; break; } else if (l.userData.dur - l.userData.t < best.userData.dur - best.userData.t) best = l;
+    for (const l of this.fxLights) {
+      if (!l.visible) continue;
+      if (l.userData.t >= l.userData.dur) { best = l; break; }
+      if (l.userData.dur - l.userData.t < best.userData.dur - best.userData.t) best = l;
+    }
     best.color.set(color);
     best.position.set(pos.x, (pos.y ?? 0) + 1.5, pos.z);
     best.distance = dist;

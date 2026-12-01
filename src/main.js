@@ -33,6 +33,8 @@ import {winterDamage,updateWinterWeather} from './game/winter.js';
 import {harborDamage} from './game/harbor.js';
 import { MENU_RESOURCES, SHARED_MATERIALS, levelResources } from './game/resources.js';
 import { CHAPTERS, challengeSetup, prepareChallengePlayer, runSaveKey } from './game/runs.js';
+import { bossRetryCell, resumeStoryPosition } from './game/story-position.js';
+import { TRANSITIONS } from './game/portals.js';
 import { rollDrop, makeItem, RARITY, BASES, basesFor } from './game/items.js';
 import { visualKind } from './game/gear.js';
 
@@ -41,8 +43,9 @@ const params = new URLSearchParams(location.search);
 const touchMode=params.has('touch')||matchMedia('(pointer:coarse)').matches;
 document.body.classList.toggle('touch',touchMode);
 const rnd = (a, b) => a + Math.random() * (b - a);
-const SAVE_KEY = cls => runSaveKey(cls,import.meta.env.DEV&&params.has('qa'));
-
+const SAVE_KEY = cls => runSaveKey(cls, import.meta.env.DEV && params.has('qa'));
+const GUIDE_KEY = 'emberspeaker.story-guide';
+const QUALITY_NAME = { high: '高', mid: '中', low: '省电' };
 class Input {
   constructor(game) {
     this.g = game;
@@ -61,7 +64,11 @@ class Input {
       if (e.button === 2) { this.rmb = true; this.pressed.push('rmb'); }
     });
     window.addEventListener('mouseup', (e) => { if (e.button === 0) { this.lmb = false; this.blocked = false; } if (e.button === 2) this.rmb = false; });
-    window.addEventListener('keydown', (e) => { this.shift = e.shiftKey; if (!e.repeat) this.pressed.push(e.code); if (e.code === 'Space' || e.code === 'Tab') e.preventDefault(); });
+    window.addEventListener('keydown', (e) => {
+      if (!game.started || game.paused || e.target?.closest?.('dialog[open], input, textarea') || e.code === 'Tab') return;
+      if (e.code === 'Space' && e.target?.closest?.('button, a, summary')) return;
+      this.shift = e.shiftKey; if (!e.repeat) this.pressed.push(e.code); if (e.code === 'Space') e.preventDefault();
+    });
     window.addEventListener('keyup', (e) => { this.shift = e.shiftKey; });
     window.addEventListener('blur', () => { this.lmb = this.rmb = false; });
   }
@@ -80,12 +87,12 @@ class Game {
     try { q ??= localStorage.getItem('emberspeaker.quality'); } catch {}
     this.touchMode=touchMode;
     this.quality = ['high', 'mid', 'low'].includes(q) ? q : 'auto';
-    const preset = this.quality === 'auto' ? (touchMode ? 'low' : 'mid') : this.quality;
+    const preset = this.quality === 'auto' ? 'high' : this.quality;
     this.low = preset === 'low';
     this.assets = new Assets();
     this.gfx = new Gfx(this.canvas, preset);
     this.materials = new Materials(this.gfx.renderer);
-    this.materials.pom = preset === 'high';
+    this.materials.parallax = { value: Number(preset === 'high') };
     this.gear = new Gear(this.gfx.renderer, this.materials);
     this.decals = new Decals(this);
     paintSkillIcons(Object.values(CLASS_SKILLS).flat());
@@ -101,9 +108,13 @@ class Game {
     this.inside = new Set();
     this.hover = null;
     this.frameId = null;
-    this.frameBudget = new FrameBudget(this.low || touchMode ? 30 : 60, this.quality === 'auto');
+    this.frameBudget = new FrameBudget(this.low || touchMode ? 30 : 60);
+    this.qualitySuggestions = new Set();
     this.onFrame = now => this.loop(now);
-    document.addEventListener('visibilitychange', () => this.refreshActivity());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.save(true);
+      this.refreshActivity();
+    });
     window.addEventListener('resize', () => this.refreshActivity());
   }
 
@@ -136,8 +147,8 @@ class Game {
     if (params.has('autostart')) go();
   }
 
-  title() {
-    this.ui.modeSelect(selection=>this.ui.classSelect((cls,fresh)=>this.begin(cls,fresh,selection),selection));
+  title(saveNotice) {
+    this.ui.modeSelect(selection=>this.ui.classSelect((cls,fresh)=>this.begin(cls,fresh,selection),selection), saveNotice);
   }
 
   async loadResources(title,work) {
@@ -154,10 +165,50 @@ class Game {
   finishRun() {
     if(this.run.mode==='story'||this.runFinished)return;
     this.runFinished=true;this.setPaused(true);this.ui.closePanels();
-    document.querySelector('#boss-prep')?.remove();this.ui.runResult(this.run,this.runElapsed??0,this.runDeaths??0);
+    const deaths = this.runDeaths ?? 0;
+    document.querySelector('#boss-prep')?.remove();
+    this.ui.runResult(this.run, this.runElapsed ?? 0, deaths);
   }
 
-  returnToTitle(){this.save(true);location.href=location.pathname+(this.touchMode?'?touch=1':'');}
+  leaveRun() {
+    this.started = false;
+    this.setPaused(false);
+    $('#pause').close();
+    this.ui.closePanels();
+    this.ui.el.hud.classList.add('hidden');
+    this.ui.el.death.classList.add('hidden');
+    this.ui.el.banner.classList.add('hidden');
+    this.ui.el.toast.replaceChildren();
+    for (const id of ['run-result', 'boss-prep', 'qa-campaign', 'qa-ultimate']) document.getElementById(id)?.remove();
+    this.clearLevel();
+    this.player?.dispose();
+    this.player = this.story = this.run = null;
+    this.ui.prepareLevelHud();
+    this.ui.minimap.level = null;
+    this.audio.setMood('none');
+  }
+
+  async returnToTitle() {
+    if (this.returningToTitle) return;
+    const story = this.run?.mode === 'story';
+    const save = story && this.save(true);
+    if (story && !save) {
+      $('#save-exit-error').textContent = '暂时无法写入本机存档。请重试保存。';
+      return;
+    }
+    this.returningToTitle = true;
+    try {
+      this.leaveRun();
+      this.assets.retain(MENU_RESOURCES.models);
+      this.materials.retain(MENU_RESOURCES.materials);
+      const notice = save ? '故事进度已保存到本机。' : '';
+      await this.loadResources('准备英雄大厅', progress => this.assets.load(MENU_RESOURCES.models, progress));
+      $('#loading').classList.add('hidden');
+      this.title(notice);
+    } finally {
+      this.returningToTitle = false;
+    }
+  }
 
   /** Idle character for the class-select showcase. */
   _makeShowcaseActor(cls) {
@@ -168,9 +219,15 @@ class Game {
 
   /** Start (or continue) a game as the chosen class. */
   async begin(cls, fresh = false, selection = {mode:'story',chapter:1}) {
-    this.run={mode:selection.mode,chapter:selection.chapter};this.bossReady=selection.mode!=='boss';this.runElapsed=0;
     const setup=selection.mode==='story'?null:challengeSetup(selection.mode,selection.chapter);
-    const save = fresh||setup ? null : this.loadSave(cls);
+    const save = fresh || setup ? null : this.loadSave(cls);
+    this.runFinished = this.cinematic = false;
+    this.runDeaths = this.slowT = this.stopT = this.nextPositionSave = 0;
+    this.lastSavedPosition = null;
+    this._marks = {};
+    $('#save-exit-error').textContent = '';
+    $('#quit').textContent = selection.mode === 'story' ? '保存并返回主菜单' : '结束挑战并返回主菜单';
+    this.run={mode:selection.mode,chapter:selection.chapter};this.bossReady=selection.mode!=='boss';this.runElapsed=0;
     this.player = new Player(this, cls);
     this.gfx.scene.add(this.player.root);
     this.story = new Campaign(this);
@@ -203,7 +260,7 @@ class Game {
       if(qa==='grove')this.story.flags.ep2={started:true,messenger:true,totems:[]};
       if(qa==='mill')this.story.flags.ep2={started:true,messenger:true,hunter:true,totems:['totem_0','totem_1','totem_2']};
     }
-    await this.loadLevel(startLevel, { silent: true });
+    await this.loadLevel(startLevel, { silent: true, resume: save });
     if(import.meta.env.DEV&&params.has('qa')){
       const point={boss:[15,13],collision:[25,27],phone:[7,23],stag:[17,11],mill:[25,14],grove:[19,40],knight:[21,32],ironking:[21,19]}[params.get('qa')];
       if(point){this.player.pos.copy(this.level.center(...point));this.gfx.snap(this.player.pos);}
@@ -247,46 +304,93 @@ class Game {
     if(setup){
       this.ui.fade(false);this.story.quest();this.ui.banner(CHAPTERS[setup.chapter-1].title,setup.mode==='boss'?'Boss 挑战 · 可先分配技能点':'关卡挑战 · 本次成长独立于故事');
       if(setup.chapter===1&&setup.mode==='chapter'){this.markNpc('roland',true);this.ui.setQuest('午夜钟声','与守夜人队长 <b>罗兰</b>交谈，开始本集冒险。');}
-      $('#quit').textContent='结束挑战并返回标题';
       if(setup.mode==='boss')this.ui.prepareBoss();
       else if(setup.chapter>=9)await this.story.finaleOpening(startLevel);
     } else if(save?.story.stage==='intro'&&this.level.id==='camp'){
-      this.story.onStart();
+      await this.story.onStart();
     } else if (save || import.meta.env.DEV && params.has('qa')) {
       this.ui.fade(false);
       this.player.chillUntil=0;this.player.chillStacks=0;this.audio.setMood(this.level.spec.audio);
-    this.save(true);
       this.ui.setQuest(save?.quest?.[0] ?? '午夜钟声', save?.quest?.[1] ?? '');
       this.ui.banner(this.level.spec.name, '继续冒险');
       if(this.story.stage==='done')this.story.quest();
     } else if (params.has('skipintro')) {
       this.ui.fade(false); this.story.stage = 'talk_roland'; this.audio.setMood('camp');
       this.ui.setQuest('午夜钟声', '与守夜人队长 <b>罗兰</b> 交谈。'); this.markNpc('roland', true);
-    } else this.story.onStart();
+    } else await this.story.onStart();
+    if (this.level.id === 'camp' && this.story.stage === 'talk_roland') await this.showFirstStoryGuide();
     this.save(true);
   }
 
+  async showFirstStoryGuide() {
+    if (this.firstGuideSeen || this.run.mode !== 'story') return;
+    try { if (localStorage.getItem(GUIDE_KEY)) return; } catch {}
+    const dialog = $('#story-guide');
+    const wasCinematic = this.cinematic;
+    this.cinematic = true;
+    this.setPaused(true);
+    dialog.showModal();
+    await new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }));
+    this.firstGuideSeen = true;
+    try { localStorage.setItem(GUIDE_KEY, '1'); } catch {}
+    this.cinematic = wasCinematic;
+    this.setPaused(false);
+  }
+
   // ------------------------------------------------------------------ save / load
-  loadSave(cls) { try { return JSON.parse(localStorage.getItem(SAVE_KEY(cls))); } catch { return null; } }
+  loadSave(cls) {
+    try {
+      const save = JSON.parse(localStorage.getItem(SAVE_KEY(cls)));
+      return save?.mode == null || save.mode === 'story' ? save : null;
+    } catch { return null; }
+  }
   saveInfo(cls) { const s = this.loadSave(cls); return s ? { level: s.player.level, where: LEVELS[s.level]?.()?.name, stage: s.story.stage } : null; }
-  deleteSave(cls) { try { localStorage.removeItem(SAVE_KEY(cls)); } catch { /* storage unavailable */ } }
+  deleteSave(cls) {
+    try { localStorage.removeItem(SAVE_KEY(cls)); } catch { /* storage unavailable */ }
+  }
 
   /** Persist progress (debounced unless now=true). */
   save(now = false) {
-    if (!this.player || !this.story || this.run?.mode!=='story') return;
+    if (!this.player || !this.story || !this.level || this.loadingLevel || this.run?.mode !== 'story') return;
     clearTimeout(this._saveT);
     const write = () => {
+      if (this.loadingLevel) return;
       const q = this.ui.el.quest;
-      const data = { v: 3, player: this.player.toSave(), story: { stage: this.story.stage, flags: this.story.flags }, level: this.level?.id ?? 'camp', marks: this._marks,
+      const pl = this.player;
+      const at = pl.alive ? pl.pos : this.bossDeathPoint ?? this.checkpoint;
+      const position = [at.x, at.z, pl.facing];
+      const data = { v: 3, mode: 'story', player: pl.toSave(), story: { stage: this.story.stage, flags: this.story.flags }, level: this.level.id, position, marks: this._marks,
         quest: [q.querySelector('.title').textContent, q.querySelector('.desc').innerHTML], at: Date.now() };
-      try { localStorage.setItem(SAVE_KEY(this.player.cls), JSON.stringify(data)); } catch { /* storage unavailable */ }
+      this.lastSavedPosition = position;
+      try { localStorage.setItem(SAVE_KEY(pl.cls), JSON.stringify(data)); return data; } catch { /* storage unavailable */ }
     };
-    if (now) write(); else this._saveT = setTimeout(write, 400);
+    if (now) return write();
+    this._saveT = setTimeout(write, 400);
   }
 
   // ------------------------------------------------------------------ levels
-  async loadLevel(id, { silent = false, point } = {}) {
+  clearLevel() {
+    clearTimeout(this._saveT);
+    for (const e of this.enemies) e.dispose();
+    for (const a of this.allies) a.dispose();
+    for (const n of this.npcs) n.actor?.dispose();
+    for (const p of this.projectiles) p.mesh.removeFromParent();
+    for (const l of this.loot) { l.mesh.removeFromParent(); l.label?.remove(); }
+    this.enemies = []; this.allies = []; this.npcs = []; this.projectiles = []; this.loot = []; this.chests = []; this.timers = [];
+    this.fx.clear();
+    for (const ps of this.particlePools) ps.clear();
+    this.level?.dispose();
+    this.level = null;
+    this.decals.clear();
+    this.inside.clear();
+    this.hover = null;
+    if (this.touch) this.touch.target = null;
+    this.ui.prompt(null);
+  }
+
+  async loadLevel(id, { silent = false, point, resume } = {}) {
     if(this.loadingLevel)return;this.loadingLevel=true;this.refreshActivity();
+    clearTimeout(this._saveT);
     const spec = LEVELS[id]();
     if(this.run?.mode==='boss'){const c=CHAPTERS[this.run.chapter-1];spec.def.spawns=spec.def.spawns.filter(s=>s.type===c.boss);spec.def.npcs=[];spec.def.chests=[];spec.def.triggers=spec.def.triggers.filter(t=>t.id===wakeFinale(c.boss)||['boss_intro','stag_intro','king_intro','queen_intro','angler_intro','abbess_intro','forgeking_intro','forge_valve_w','forge_valve_e','oathroland_intro'].includes(t.id));spec.def.start={x:c.point[0],z:c.point[1]};
      if(c.id===7){spec.def.props=spec.def.props.filter(p=>p.z<=14);spec.def.torches=spec.def.torches.filter(p=>p.z<=14);}
@@ -297,21 +401,12 @@ class Game {
     const wasCinematic=this.cinematic;this.cinematic=true;
     const fadeToBlack = silent ? null : this.ui.fade(true);
     await this.loadResources(spec.name,async progress=>{let a=0,b=0,c=0;const update=()=>progress(a*.65+b*.25+c*.1);await Promise.all([this.assets.load(needed.models,p=>{a=p;update();}),this.materials.load(needed.materials,p=>{b=p;update();}),this.audio.prepare(spec.audio,spec.episode??(['forest','swamp'].includes(id)?2:1),spec.def.spawns).then(()=>{c=1;update();})]);});
-    for (const e of this.enemies) e.dispose();
-    for (const a of this.allies) a.dispose();
-    for (const n of this.npcs) n.actor?.dispose();
-    for (const p of this.projectiles) p.mesh.removeFromParent();
-    for (const l of this.loot) { l.mesh.removeFromParent(); l.label?.remove(); }
-    this.enemies = []; this.allies = []; this.npcs = []; this.projectiles = []; this.loot = []; this.chests = []; this.timers = [];
-    this.fx.clear(); for (const ps of this.particlePools) ps.clear();
-    this.level?.dispose();
+    this.clearLevel();
     this.assets.retain(needed.models);this.materials.retain([...needed.materials,...SHARED_MATERIALS]);
-    this.inside.clear();
-    this.ui.prompt(null);
 
     const lv = (this.level = new Level(this, spec));
     this.gfx.scene.add(lv.group);
-    this.decals.clear(); this.decals.scatter(lv);
+    this.decals.scatter(lv);
     this.gfx.setMood(spec.mood);
     this.gfx.scene.environment = spec.episode >= 7 ? this.gear.env : null;
     this.gfx.scene.environmentIntensity = spec.id === 'ironmine' ? .34 : .46;
@@ -327,9 +422,20 @@ class Game {
     this.player.stop();
     this.player.facing = Math.PI;
     this.checkpoint = this.player.pos.clone();
-    this.gfx.snap(this.player.pos);
+    this.bossDeathPoint = null;
     this.audio.setMood(spec.audio);
+    lv.restoringStory = Boolean(resume?.level === id);
     this.story.onLevel(id);
+    lv.restoringStory = false;
+    const saved = resume?.level === id && resumeStoryPosition(lv, resume.position, this.player.radius);
+    if (saved) {
+      this.player.pos.set(saved.x, 0, saved.z);
+      this.player.facing = saved.facing;
+      for (const trigger of d.triggers) {
+        if (TRANSITIONS[trigger.id] && containsTrigger(trigger, this.player.pos)) this.inside.add(trigger.id);
+      }
+    }
+    this.gfx.snap(this.player.pos);
     this.ui.prepareLevelHud();
 
     if (fadeToBlack) await fadeToBlack;
@@ -618,6 +724,8 @@ class Game {
   }
 
   onPlayerDeath() {
+    const cell = bossRetryCell(this.level.id, this.enemies, this.run.mode === 'boss');
+    this.bossDeathPoint = cell ? this.level.center(...cell) : null;
     for (const ally of this.allies) ally.expire({explode:false});
     this.runDeaths=(this.runDeaths??0)+1;
     this.audio.setMood('none');
@@ -645,9 +753,18 @@ class Game {
     this.allies = [];
     this.input.swallow();this.touch?.reset();
     this.inside.clear();
-    this.player.revive(this.checkpoint);
-    if(this.level.id==='smelter'&&this.story.seventh.arena&&this.run?.mode!=='boss')this.level.openGate('forge_arena_gate');
+    const target = this.bossDeathPoint ?? this.checkpoint;
+    // Revive first to refund consumables before reopening the oath checkpoint.
+    this.player.revive(target);
+    this.bossDeathPoint = null;
+    if(this.level.id==='smelter'&&this.story.seventh.arena&&this.run?.mode!=='boss')this.level.openGate('forge_arena_gate',{instant:true});
     this.story.reopenOath();
+    const free = this.level.nearestFree(target.x, target.z, this.player.radius);
+    if (free) this.player.pos.set(free.x, 0, free.z);
+    if (this.run.mode === 'boss' && this.run.chapter !== 1 && this.bossReady) {
+      this.bossReady = false;
+      this.ui.prepareBoss();
+    }
     this.level.venting=false;this.level.steamCycle=null;
     this.gfx.snap(this.player.pos);
     this.fx.pillar(this.player.pos, 'fire', 80, 8);
@@ -690,6 +807,46 @@ class Game {
     this.refreshActivity();
   }
 
+  updateQualityControls() {
+    for (const button of document.querySelectorAll('#qualrow button')) {
+      const selected = button.dataset.q === this.quality;
+      button.classList.toggle('on', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    }
+    const name = QUALITY_NAME[this.gfx.quality];
+    $('#quality-info').textContent = this.quality === 'auto' ? `当前：${name}画质 · 持续卡顿时询问是否切换` : `当前：${name}画质 · 切换后立即生效`;
+  }
+
+  setQuality(choice) {
+    if (choice === this.quality) return;
+    try { localStorage.setItem('emberspeaker.quality', choice); } catch {}
+    this.quality = choice;
+    const preset = choice === 'auto' ? 'high' : choice;
+    this.low = preset === 'low';
+    this.materials.parallax.value = Number(preset === 'high');
+    this.audio.spatial = preset === 'high';
+    this.gfx.setQuality(preset);
+    this.frameBudget.fps = this.low || this.touchMode ? 30 : 60;
+    this.frameBudget.resetClock();
+    this.updateQualityControls();
+    if (this.started) this.gfx.render();
+  }
+
+  suggestQuality() {
+    const current = this.gfx.quality;
+    const lower = current === 'high' ? 'mid' : 'low';
+    const dialog = $('#quality-suggestion');
+    dialog.querySelector('[value="reduce"]').textContent = `切换${QUALITY_NAME[lower]}画质`;
+    dialog.returnValue = 'keep';
+    this.qualitySuggestions.add(current);
+    this.setPaused(true);
+    dialog.addEventListener('close', () => {
+      if (dialog.returnValue === 'reduce') this.setQuality(lower);
+      this.setPaused(false);
+    }, { once: true });
+    dialog.showModal();
+  }
+
   loop(now) {
     this.frameId = null;
     if (!this.refreshActivity()) return;
@@ -704,8 +861,8 @@ class Game {
     if(import.meta.env.DEV&&params.get('qa')==='stag'&&params.has('slow'))dt*=.4;
     this.update(dt, real);
     this.gfx.render();
-    this.frameBudget.sample(ms);
-    this.gfx.setResolutionScale(this.frameBudget.scale);
+    if (this.cinematic || this.ui.panelOpen || !this.player.alive || !this.bossReady || this.paused) this.frameBudget.resetSamples();
+    else if (!this.low && !this.qualitySuggestions.has(this.gfx.quality) && this.frameBudget.sample(ms)) this.suggestQuality();
   }
 
   update(dt, real) {
@@ -719,6 +876,11 @@ class Game {
 
     this.touch?.update();
     pl.update(dt);
+    if (this.run.mode === 'story' && pl.alive && !this.cinematic && this.time >= (this.nextPositionSave ?? 0)) {
+      this.nextPositionSave = this.time + 5;
+      const [x, z] = this.lastSavedPosition ?? [];
+      if (x !== pl.pos.x || z !== pl.pos.z) this.save(true);
+    }
     for (let i = this.enemies.length - 1; i >= 0; i--) { const e = this.enemies[i]; const far=e.pos.distanceToSquared(this.player.pos)>70*70;e.root.visible=!far;if(far&&e.alive&&(e.state==='idle'||e.asleep))continue; if (!e.update(dt)) { e.dispose(); this.enemies.splice(i, 1); } }
     for (let i = this.allies.length - 1; i >= 0; i--) { const a = this.allies[i]; if (!a.update(dt)) { a.dispose(); this.allies.splice(i, 1); } }
     for (const n of this.npcs) {
@@ -943,30 +1105,62 @@ const _v = new THREE.Vector3(), _s = {}, _aim = new THREE.Vector3();
 const fitUi = () => document.documentElement.style.setProperty('--ui', Math.max(0.55, Math.min(1.2, Math.min(innerWidth / 1280, innerHeight / 760))).toFixed(3));
 fitUi();
 window.addEventListener('resize', fitUi);
-const game = new Game();
-window.game = game;
-window.makeItem = makeItem;
-$('#respawn').addEventListener('click', () => game.respawn());
-for (const btn of document.querySelectorAll('#qualrow button')) {
-  btn.classList.toggle('on', btn.dataset.q === game.quality);
-  btn.setAttribute('aria-pressed', String(btn.dataset.q === game.quality));
-  btn.addEventListener('click', () => {
-    if (btn.dataset.q === game.quality) return;
-    try { localStorage.setItem('emberspeaker.quality', btn.dataset.q); } catch {}
-    game.save?.(true);
-    if (params.has('q')) {
-      params.set('q', btn.dataset.q);
-      location.search = params.toString();
-    } else location.reload();
+
+function playOpening() {
+  const opening = $('#opening');
+  const skip = opening.querySelector('button');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!reduced) {
+    const embers = opening.querySelector('.opening-embers');
+    for (let i = 0; i < 28; i++) {
+      const ember = document.createElement('i');
+      ember.style.cssText = `--x:${(i * 43) % 97}%;--y:${(i * 17) % 33}%;--size:${2 + i % 3}px;--drift:${(i * 19) % 70 - 35}px;--delay:${.3 + ((i * 13) % 19) / 10}s`;
+      embers.append(ember);
+    }
+    opening.classList.add('playing');
+  }
+  return new Promise(resolve => {
+    const finish = () => {
+      clearTimeout(timer);
+      opening.remove();
+      resolve();
+    };
+    const timer = setTimeout(finish, reduced ? 1200 : 5600);
+    skip.addEventListener('click', finish, { once: true });
   });
 }
-$('#resume').addEventListener('click', () => { game.setPaused(false); $('#pause').classList.add('hidden'); });
-$('#quit').addEventListener('click', () => game.returnToTitle());
-window.addEventListener('keydown', (e) => {
-  if (e.code === 'Escape' && !e.repeat && game.started && !game.runFinished && !game.ui.inDialogue && !game.ui.panelOpen) { game.setPaused(!game.paused); $('#pause').classList.toggle('hidden', !game.paused); }
-});
-window.addEventListener('beforeunload', () => game.save(true));
-game.boot();
+
+async function startGame() {
+  await playOpening();
+  document.body.dataset.entry = 'play';
+  const game = new Game();
+  if (import.meta.env.DEV) {
+    window.game = game;
+    window.makeItem = makeItem;
+  }
+  $('#respawn').addEventListener('click', () => game.respawn());
+  game.updateQualityControls();
+  for (const btn of document.querySelectorAll('#qualrow button')) btn.addEventListener('click', () => game.setQuality(btn.dataset.q));
+  const pause = $('#pause');
+  const resume = () => { pause.close(); game.setPaused(false); };
+  pause.addEventListener('cancel', e => { e.preventDefault(); resume(); });
+  $('#story-guide').addEventListener('cancel', e => e.preventDefault());
+  $('#resume').addEventListener('click', resume);
+  $('#quit').addEventListener('click', () => game.returnToTitle());
+  window.addEventListener('keydown', e => {
+    if (e.code !== 'Escape' || e.repeat || document.querySelector('dialog[open]')) return;
+    if (!game.started || game.paused || game.runFinished || game.cinematic || game.loadingLevel || game.ui.panelOpen) return;
+    e.preventDefault();
+    $('#pause-location').textContent = game.level.spec.name;
+    game.setPaused(true);
+    pause.showModal();
+    $('#resume').focus();
+  });
+  window.addEventListener('beforeunload', () => game.save(true));
+  window.addEventListener('pagehide', () => game.save(true));
+  await game.boot();
+}
+startGame();
 
 let _beamTex = null;
 /** Vertical fade (bright at the floor, gone at the top) for loot beams. */

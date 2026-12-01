@@ -184,3 +184,4 @@ await import("./touch-combat.mjs");
 await import("./moonshadow.mjs");
 
 await import("./finale.mjs");
+await import('./story-position.mjs');

@@ -78,27 +78,67 @@
     <button id="respawn">重新站起</button>
   </div>
 
-  <div id="pause" class="hidden">
-    <h2>暂停</h2>
-    <table>
-      <tr><td>鼠标左键</td><td>移动 / 对话 / 拾取 / 攻击（按住连发）</td></tr>
-      <tr><td>Shift + 左键</td><td>原地施放主攻击</td></tr>
-      <tr><td>鼠标右键</td><td>第二技能</td></tr>
-      <tr><td>Q / W / E</td><td>技能（2 / 3 / 4 级习得）</td></tr>
-      <tr><td>空格</td><td>位移技能</td></tr>
-      <tr><td>1 / 2</td><td>生命药水 / 能量药水</td></tr>
-      <tr><td>I / B</td><td>角色与背包</td></tr>
-      <tr><td>M</td><td>静音</td></tr>
-      <tr><td>Esc</td><td>暂停 / 继续</td></tr>
-    </table>
-    <div id="qualrow">画质 <button data-q="auto" class="small">自动</button><button data-q="high" class="small">高</button><button data-q="mid" class="small">中</button><button data-q="low" class="small">省电</button></div>
-    <button id="resume">继续游戏</button>
-    <button id="quit" class="small">保存并返回标题</button>
-    <p class="asset-credit"><a href="./assets/CHARACTER-REDESIGN-CREDITS.md" target="_blank" rel="noopener">角色素材与署名 · Alena / CDmir / Eldritch Grim</a></p>
-  </div>
+  <dialog id="pause" aria-labelledby="pause-title">
+    <section class="pause-menu">
+      <div class="pause-actions">
+        <header><h2 id="pause-title">游戏暂停</h2><p id="pause-location"></p></header>
+        <button id="resume" class="menu-primary" type="button">继续游戏 <span aria-hidden="true">›</span></button>
+        <button id="quit" type="button">保存并返回主菜单</button>
+        <p id="save-exit-error" role="status"></p>
+      </div>
+      <div class="pause-settings">
+        <section aria-labelledby="quality-title">
+          <h3 id="quality-title">画面质量</h3>
+          <div id="qualrow" role="group" aria-label="画质档位"><button data-q="auto" type="button">自动</button><button data-q="high" type="button">高</button><button data-q="mid" type="button">中</button><button data-q="low" type="button">省电</button></div>
+          <p id="quality-info" role="status"></p>
+        </section>
+        <details class="pause-controls">
+          <summary>操作说明</summary>
+          <dl class="keyboard-copy">
+            <div><dt>左键 / 右键</dt><dd>移动、互动与普攻 / 副技能</dd></div>
+            <div><dt>Shift + 左键</dt><dd>原地普攻</dd></div>
+            <div><dt>Q W E R / 空格</dt><dd>职业技能 / 位移</dd></div>
+            <div><dt>1 / 2</dt><dd>生命 / 资源药水</dd></div>
+            <div><dt>I / B · M</dt><dd>背包 · 静音</dd></div>
+          </dl>
+          <dl class="touch-copy">
+            <div><dt>左侧摇杆</dt><dd>移动与调整方向</dd></div>
+            <div><dt>右侧按键</dt><dd>普攻、技能、闪避和喝药</dd></div>
+            <div><dt>靠近并轻触</dt><dd>对话、拾取与使用传送门</dd></div>
+          </dl>
+        </details>
+        <a class="asset-credit" href="./assets/CHARACTER-REDESIGN-CREDITS.md" target="_blank" rel="noopener">角色素材与署名</a>
+      </div>
+    </section>
+  </dialog>
+
+  <dialog id="story-guide" class="game-dialog" aria-labelledby="story-guide-title">
+    <h2 id="story-guide-title">初到霜暮营地</h2>
+    <p>你是能听见余烬低语的烬语者。七时之钟开始苏醒，先找篝火旁的守夜人罗兰，问清午夜钟声的来历。</p>
+    <dl>
+      <div><dt>移动与交谈</dt><dd class="keyboard-copy">左键点击地面移动，点击罗兰与他交谈。</dd><dd class="touch-copy">用左侧摇杆移动，靠近罗兰后轻触他或互动按钮。</dd></div>
+      <div><dt>攻击与闪避</dt><dd class="keyboard-copy">左键普攻，右键施放副技能，空格闪避。</dd><dd class="touch-copy">使用右侧普攻、技能和闪避，留意敌人出招前的地面预警。</dd></div>
+      <div><dt>任务指引</dt><dd>迷路时可以在任务栏打开「指引」，随时也能关掉。</dd></div>
+    </dl>
+    <form method="dialog"><button class="menu-primary" value="ok" autofocus>知道了</button></form>
+  </dialog>
+
+  <dialog id="quality-suggestion" class="game-dialog" aria-labelledby="quality-suggestion-title">
+    <h2 id="quality-suggestion-title">画面有些卡顿</h2>
+    <p>游戏连续几秒未达到流畅帧率。降低一档画质可以减轻设备负担，你也可以继续使用当前画质。</p>
+    <form method="dialog"><button value="keep" autofocus>保持当前画质</button><button class="menu-primary" value="reduce">切换中画质</button></form>
+  </dialog>
 
   <div id="fade"></div>
   <div id="story" class="hidden"><div class="lines"></div><div class="skip">点击继续</div></div>
+
+  <section id="opening" aria-label="烬语者开场动画">
+    <img class="opening-art" src="./assets/emberspeaker-opening.jpg" alt="" fetchpriority="high" />
+    <div class="opening-glow" aria-hidden="true"></div>
+    <div class="opening-embers" aria-hidden="true"></div>
+    <div class="opening-title"><p>七时之钟</p><h1>烬语者</h1><small>EMBERSPEAKER</small></div>
+    <button class="opening-skip" type="button" aria-label="跳过开场动画">跳过开场 <span aria-hidden="true">›</span></button>
+  </section>
 
   <div id="loading">
     <div class="logo">烬语者</div>

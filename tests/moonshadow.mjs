@@ -39,12 +39,20 @@ for(let x=60;x<100;x+=.5)for(let z=36;z<72;z+=.5){
  worst=Math.max(worst,Math.min(...MOON_RINGS.map(cell=>Math.hypot(center(...cell).x-x,center(...cell).z-z)-2.6)));
 }
 assert(worst<(.48+2.13-.20-.45)*6.6,'the nearest seal is reachable while evading the opening cut: '+worst);
-for(const cls of Object.keys(CLASSES)){
- const setup=challengeSetup('boss',8),p=Object.assign(Object.create(Player.prototype),{cls,C:CLASSES[cls],skills:CLASS_SKILLS[cls],buffs:{},game:{time:0,ui:{refreshStats:noop}},refreshGear:noop});
- prepareChallengePlayer(p,setup);assert.equal(p.xp,XP_TABLE[23]);assert.equal(setup.flags.tongues,5);
- const attack=bossAttack({type:'oathroland',T:ENEMY_TYPES.oathroland,level:24},'heavy',true);attack.scale=.77;
- const damage=incomingDamage(195,p,attack);
- assert(damage>p.maxHp*.21&&damage<p.maxHp*.46,cls+' can survive a missed sidestep');
+// Use the same reference loadouts every run so rare affixes cannot move the damage window.
+const random = Math.random;
+let gearSeed = 615;
+try {
+ Math.random = () => (gearSeed = (Math.imul(gearSeed, 1664525) + 1013904223) >>> 0) / 4294967296;
+ for(const cls of Object.keys(CLASSES)){
+  const setup=challengeSetup('boss',8),p=Object.assign(Object.create(Player.prototype),{cls,C:CLASSES[cls],skills:CLASS_SKILLS[cls],buffs:{},game:{time:0,ui:{refreshStats:noop}},refreshGear:noop});
+  prepareChallengePlayer(p,setup);assert.equal(p.xp,XP_TABLE[23]);assert.equal(setup.flags.tongues,5);
+  const attack=bossAttack({type:'oathroland',T:ENEMY_TYPES.oathroland,level:24},'heavy',true);attack.scale=.77;
+  const damage=incomingDamage(195,p,attack);
+  assert(damage>p.maxHp*.21&&damage<p.maxHp*.46,cls+' can survive a missed sidestep');
+ }
+} finally {
+ Math.random = random;
 }
 function rolandFight(phase,index){
  const Tpl=ENEMY_TYPES.oathroland,hits=[],voices=[],fx=new Proxy({}, {get:()=>noop});

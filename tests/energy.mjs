@@ -6,26 +6,25 @@ import { Particles } from '../src/core/particles.js';
 import { Level } from '../src/game/level.js';
 
 for (const hz of [60, 90, 120, 144]) {
-  const budget = new FrameBudget(30, true);
+  const budget = new FrameBudget(30);
   let frames = 0;
   for (let i = 0; i < hz * 3; i++) {
     const ms = budget.step(i * 1000 / hz);
-    if(ms) { frames++; budget.sample(ms); assert(ms >= 22 && ms <= 44); }
+    if(ms) { frames++; assert.equal(budget.sample(ms), false); assert(ms >= 22 && ms <= 44); }
   }
   assert.equal(frames, 90);
   budget.resetClock();
   assert.equal(budget.step(15000), 1000 / 30, 'resuming a hidden tab cannot jump the simulation clock');
 }
 {
-  const budget = new FrameBudget(60, true);
-  for (let i = 0; i < 60; i++) budget.sample(40);
-  assert.equal(budget.scale, 1, 'one slow sample window does not reduce quality');
-  for (let i = 0; i < 300; i++) budget.sample(40);
-  assert.equal(budget.scale, .72);
-  assert.equal(budget.fps, 30);
-  const fixed = new FrameBudget(60, false);
-  for (let i = 0; i < 600; i++) fixed.sample(40);
-  assert.equal(fixed.scale, 1);
+  const budget = new FrameBudget(30);
+  for (let i = 0; i < 59; i++) assert.equal(budget.sample(50), false, 'one slow window does not prompt');
+  budget.resetSamples();
+  for (let i = 0; i < 119; i++) assert.equal(budget.sample(50), false);
+  assert.equal(budget.sample(50), true, 'six continuous seconds at 20 FPS warrant a prompt');
+  assert.equal(budget.fps, 30, 'sampling cannot change the selected tier');
+  budget.resetSamples();
+  for (let i = 0; i < 240; i++) assert.equal(budget.sample(33), false);
   assert(sweptHit(0,0,4,0,2,.25,.5), 'fast projectiles hit a target between frames');
   assert(!sweptHit(0,0,4,0,2,1,.5));
 }
@@ -70,4 +69,4 @@ for (const hz of [60, 90, 120, 144]) {
   audio.setInactive(true); audio.setInactive(true); audio.setInactive(false);
   assert.deepEqual(calls,['suspend','resume']);
 }
-console.log('30 FPS cadence, adaptive resolution, projectile sweeps, compact GPU uploads, collider parity and audio sleep passed.');
+console.log('30 FPS cadence, sustained slowdown detection, projectile sweeps, compact GPU uploads, collider parity and audio sleep passed.');

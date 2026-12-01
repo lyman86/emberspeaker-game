@@ -18,6 +18,7 @@ export class Episode1 {
 
   async onStart() {
     const g = this.g;
+    g.cinematic = true;
     g.audio.setMood('none');
     g.audio.play('bell');
     setTimeout(() => g.audio.play('bell'), 2600);
@@ -34,6 +35,7 @@ export class Episode1 {
     this.stage = 'talk_roland';
     g.ui.setQuest('午夜钟声', '与守夜人队长 <b>罗兰</b> 交谈。');
     g.markNpc('roland', true);
+    g.cinematic = false;
   }
 
   // ------------------------------------------------------------ conversations

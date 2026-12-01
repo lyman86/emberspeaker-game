@@ -1,16 +1,16 @@
 export class FrameBudget {
-  constructor(fps, automatic) {
+  constructor(fps) {
     this.fps = fps;
-    this.automatic = automatic;
-    this.scale = 1;
     this.resetClock();
   }
 
   resetClock() {
     this.last = null;
     this.next = 0;
-    this.elapsed = this.frames = this.slowWindows = 0;
+    this.resetSamples();
   }
+
+  resetSamples() { this.elapsed = this.frames = this.slowWindows = 0; }
 
   step(now, fps = this.fps) {
     const period = 1000 / fps;
@@ -23,17 +23,13 @@ export class FrameBudget {
   }
 
   sample(ms) {
-    if (!this.automatic) return;
     this.elapsed += ms;
     this.frames++;
-    if (this.elapsed < 2400) return;
-    const belowTarget = this.frames * 1000 / this.elapsed < this.fps * 0.82;
+    if (this.elapsed < 3000) return false;
+    const belowTarget = this.frames * 1000 / this.elapsed < this.fps * 0.75;
     this.elapsed = this.frames = 0;
     this.slowWindows = belowTarget ? this.slowWindows + 1 : 0;
-    if (this.slowWindows < 2) return;
-    this.slowWindows = 0;
-    if (this.scale > 0.72) this.scale = this.scale === 1 ? 0.86 : 0.72;
-    else this.fps = 30;
+    return this.slowWindows >= 2;
   }
 }
 

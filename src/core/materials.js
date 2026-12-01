@@ -81,7 +81,7 @@ export class Materials {
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.022,.028,.03)+wetLuma*vec3(.83,1.,1.08),.72);`);};
       m.customProgramCacheKey=()=> 'harbor-wet-stone-v1';
     }
-    if (S.pom && this.pom !== false) addParallax(m, S.pom);
+    if (S.pom) addParallax(m, S.pom, this.parallax ??= { value: 1 });
     if(name==='mineStone'){m.roughness=.59;m.metalness=.10;m.normalScale.set(.88,.88);}
     if(name==='snow'){
       m.roughness=.94;m.metalness=0;m.normalScale.set(.45,.45);
@@ -96,7 +96,7 @@ export class Materials {
       m.onBeforeCompile=sh=>{before(sh);sh.fragmentShader=sh.fragmentShader.replace('#include <alphamap_fragment>',`#include <alphamap_fragment>
         float saltLuma=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
         diffuseColor.rgb=vec3(.25,.265,.25)+saltLuma*vec3(1.65,1.59,1.4);`);};
-      m.customProgramCacheKey=()=> 'salt-sand-'+(this.pom!==false);
+      m.customProgramCacheKey=()=> 'salt-sand-'+(S.pom ?? 0);
     }
     return (this.cache[key] = m);
   }
@@ -107,13 +107,15 @@ export class Materials {
  * so stones and cracks gain real depth and self-occlusion as the camera moves. The tangent frame is
  * rebuilt from screen-space derivatives, so it works on any rotated floor tile without tangents.
  */
-function addParallax(m, scale) {
+function addParallax(m, scale, enabled) {
   m.onBeforeCompile = (sh) => {
     sh.uniforms.pomScale = { value: scale };
+    sh.uniforms.pomEnabled = enabled;
     const swap = (name) => THREE.ShaderChunk[name].replaceAll('vMapUv', 'pUv').replaceAll('vNormalMapUv', 'pUv').replaceAll('vAoMapUv', 'pUv').replaceAll('vRoughnessMapUv', 'pUv').replaceAll('vMetalnessMapUv', 'pUv');
     sh.fragmentShader = sh.fragmentShader
-      .replace('void main() {', `uniform float pomScale;
+      .replace('void main() {', `uniform float pomScale, pomEnabled;
 vec2 parallaxUv(vec2 uv) {
+  if (pomEnabled < 0.5) return uv;
   vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
   vec2 st0 = dFdx(uv), st1 = dFdy(uv);
   vec3 N = normalize(vNormal);

@@ -215,7 +215,7 @@ export class Particles {
     U.ambient.value.copy(h.color).lerp(h.groundColor, 0.5).multiplyScalar(h.intensity * 0.55);
     let i = 0;
     for (const l of gfx.pointLights) {
-      if (l.intensity <= 0) continue;
+      if (!l.visible || l.intensity <= 0) continue;
       U.lightPos.value[i].copy(l.position);
       const k = Math.min(4, l.intensity * 0.02);
       U.lightCol.value[i].set(l.color.r * k, l.color.g * k, l.color.b * k, (l.distance || 20) * 0.9);

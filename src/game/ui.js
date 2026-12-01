@@ -172,13 +172,13 @@ export class UI {
   noMana(name = '法力') { this.game.audio.play('denied'); if (!this._nm || performance.now() - this._nm > 1500) { this._nm = performance.now(); this.number(this.game.player.pos, name + '不足', 'info'); } }
 
   // ================================================================== class select
-  modeSelect(cb) {
+  modeSelect(cb, saveNotice) {
     const root=this.el.modes??=h('section','mode-screen');root.id='mode-select';root.setAttribute('aria-label','选择游戏模式');document.body.appendChild(root);
     this.el.select.classList.add('hidden');root.classList.remove('hidden');
     let mode='story',chapter=1;
     const art=[`<circle cx="48" cy="49" r="28"/><path d="M29 59q19-34 38 0M36 29v-8m24 8v-8M48 13v52m-8 7h16"/>`,`<path d="m15 29 22-11 23 11 21-11v54L60 83 37 72 15 83zm22-11v54m23-43v54M25 52l9-7m13 10 8 4m12-14 8-5"/>`,`<path d="m19 35 15 13 14-27 14 27 15-13-7 35H26zM29 80h38M48 46v18M40 55h16"/>`];
     const render=()=>{
-      root.innerHTML=`<header><div class="mode-wordmark">烬语者<small>EMBERSPEAKER</small></div><p>七时之钟 <i>／</i> 选择你的征途</p></header><main><div class="mode-choices">${MODES.map((m,i)=>`<button class="mode-card ${mode===m.id?'on':''}" data-mode="${m.id}" aria-pressed="${mode===m.id}"><svg viewBox="0 0 96 96" aria-hidden="true">${art[i]}</svg><small>${m.en}</small><h2>${m.name}</h2><p>${m.desc}</p><span>${mode===m.id?'已选择':'选择模式'} →</span></button>`).join('')}</div><section class="chapter-picker" aria-label="选择章节">${mode==='story'?'<div class="story-mode-note"><b>已开放 '+CHAPTERS.length+' 集战役</b><span>选择英雄后继续原有存档，或从第一集重新出发。</span></div>':CHAPTERS.map(c=>`<button data-chapter="${c.id}" class="chapter-choice ${chapter===c.id?'on':''}" style="--chapter:${c.color}" aria-pressed="${chapter===c.id}"><small>CHAPTER ${String(c.id).padStart(2,'0')} · Lv.${mode==='boss'?c.bossLevel:c.level}</small><b>${mode==='boss'?c.bossName:c.title}</b><span>${mode==='boss'?c.title:c.feature}</span></button>`).join('')}</section></main><footer><p>${mode==='story'?'故事成长自动保存':mode==='chapter'?'独立挑战 · 对应等级装备 · 不影响故事存档':'独立挑战 · 直接进入 Boss 场地 · 不影响故事存档'}</p><button class="mode-enter">选择英雄 <span>→</span></button></footer>`;
+      root.innerHTML=`<header><div class="mode-wordmark">烬语者<small>EMBERSPEAKER</small></div></header><main><div class="mode-choices">${MODES.map((m,i)=>`<button class="mode-card ${mode===m.id?'on':''}" data-mode="${m.id}" aria-pressed="${mode===m.id}"><svg viewBox="0 0 96 96" aria-hidden="true">${art[i]}</svg><small>${m.en}</small><h2>${m.name}</h2><p>${m.desc}</p><span>${mode===m.id?'已选择':'选择模式'} →</span></button>`).join('')}</div><section class="chapter-picker" aria-label="选择章节">${mode==='story'?'<div class="story-mode-note"><b>已开放 '+CHAPTERS.length+' 集战役</b><span>选择英雄后继续原有存档，或从第一集重新出发。</span></div>':CHAPTERS.map(c=>`<button data-chapter="${c.id}" class="chapter-choice ${chapter===c.id?'on':''}" style="--chapter:${c.color}" aria-pressed="${chapter===c.id}"><small>CHAPTER ${String(c.id).padStart(2,'0')} · Lv.${mode==='boss'?c.bossLevel:c.level}</small><b>${mode==='boss'?c.bossName:c.title}</b><span>${mode==='boss'?c.title:c.feature}</span></button>`).join('')}</section></main><footer><div class="mode-footer-copy"><p>${mode==='story'?'故事成长自动保存':mode==='chapter'?'独立挑战 · 对应等级装备 · 不影响故事存档':'独立挑战 · 直接进入 Boss 场地 · 不影响故事存档'}</p></div><button class="mode-enter">选择英雄 <span>→</span></button></footer>`;
       for(const b of root.querySelectorAll('[data-mode]'))b.onclick=()=>{mode=b.dataset.mode;this.game.audio.play('ui');render();};
       const chapterButtons=root.querySelectorAll('[data-chapter]');
       for(const button of chapterButtons)button.onclick=()=>{
@@ -190,22 +190,57 @@ export class UI {
         }
         this.game.audio.play('ui');
       };
+      if (saveNotice) {
+        const status = root.querySelector('.mode-footer-copy p');
+        status.setAttribute('role', 'status');
+        status.textContent = saveNotice;
+      }
       root.querySelector('.mode-enter').onclick=()=>{root.classList.add('hidden');cb({mode,chapter});};
     };render();
   }
 
   prepareBoss(){
     const g=this.game,root=h('section','boss-prep');root.id='boss-prep';
-    root.innerHTML=`<small>KEEPER TRIAL</small><h3>准备迎战</h3><p>可先强化 Q / W / E / R，技能栏实时显示剩余点数。</p><div><button class="allocate">技能与加点</button><button class="ready">准备完成 · 迎战 Boss</button></div>`;
+    const rule = '可先强化 Q / W / E / R，技能栏实时显示剩余点数。';
+    root.innerHTML=`<small>KEEPER TRIAL</small><h3>准备迎战</h3><p>${rule}</p><div><button class="allocate">技能与加点</button><button class="ready">准备完成 · 迎战 Boss</button></div>`;
     document.body.appendChild(root);root.querySelector('.allocate').onclick=()=>this.openGrowth('skills');
     root.querySelector('.ready').onclick=()=>{this.closePanels();root.remove();g.bossReady=true;g.story.onTrigger(({boss:'boss_intro',stag:'stag_intro',ironking:'king_intro',saltqueen:'queen_intro',angler:'angler_intro',winterabbess:'abbess_intro',forgeking:'forgeking_intro',oathroland:'oathroland_intro'})[CHAPTERS[g.run.chapter-1].boss]??wakeFinale(CHAPTERS[g.run.chapter-1].boss));};
   }
 
   runResult(run,seconds,deaths) {
-    const c=CHAPTERS[run.chapter-1],root=h('section','run-result');root.id='run-result';
+    const g=this.game,c=CHAPTERS[run.chapter-1],root=h('section','run-result');root.id='run-result';
+    const cls = g.player.cls;
     root.innerHTML=`<div><small>${run.mode==='boss'?'KEEPER DEFEATED':'EXPEDITION COMPLETE'}</small><h2>${run.mode==='boss'?'守关者已倒下':'本集挑战完成'}</h2><p>${c.title} · ${this.game.player.C.name}</p><dl><div><dt>用时</dt><dd>${Math.floor(seconds/60)} 分 ${Math.floor(seconds%60)} 秒</dd></div><div><dt>倒下次数</dt><dd>${deaths}</dd></div></dl><p class="result-note">故事模式的存档保持独立。</p><button class="retry">再战一次</button><button class="back">返回模式选择</button></div>`;
     document.body.appendChild(root);root.querySelector('.back').onclick=()=>this.game.returnToTitle();
-    root.querySelector('.retry').onclick=()=>{location.href=location.pathname+'?'+new URLSearchParams({mode:run.mode,chapter:run.chapter,cls:this.game.player.cls,autostart:'1',...(this.game.touchMode?{touch:'1'}:{})});};
+    const retry = root.querySelector('.retry');
+    retry.onclick = () => {
+      g.leaveRun();
+      g.begin(cls, false, run);
+    };
+    if (run.mode === 'boss') {
+      const button = h('button', 'share-boss', '复制挑战链接');
+      button.type = 'button';
+      retry.after(button);
+      button.onclick = async () => {
+        const query = new URLSearchParams({ mode: run.mode, chapter: run.chapter, cls });
+        const url = `${location.origin}${location.pathname}?${query}`;
+        try {
+          await navigator.clipboard.writeText(url);
+          root.querySelector('.result-note').textContent = '挑战链接已复制。';
+        } catch {
+          showLink(url);
+        }
+      };
+      function showLink(url) {
+        const note = root.querySelector('.result-note');
+        const input = document.createElement('input');
+        input.readOnly = true;
+        input.value = new URL(url, location.href).href;
+        input.setAttribute('aria-label', '挑战链接');
+        note.replaceChildren(input);
+        input.select();
+      }
+    }
   }
 
   /** Title screen: choose a class (each class has its own save). cb(cls, fresh) */
@@ -215,10 +250,9 @@ export class UI {
     this.selecting = true;
     this._buildShowcase();
     g.refreshActivity();
-    if(g.touchMode){sel.innerHTML='<header class="select-header"><div class="logo">烬语者<small>EMBERSPEAKER</small></div><span>选择你的烬语者</span><b>故事战役 · 七时之钟</b></header><div class="cards" role="listbox" aria-label="选择英雄"></div><section class="detail"></section><div class="select-stage-caption">灰烬仍在低语<small>五种命运 · 一段旅程</small></div>';this.show_.cam.position.set(0,1.9,6.5);this.show_.cam.lookAt(0,1.5,0);}
+    if(g.touchMode){sel.innerHTML='<header class="select-header"><div class="logo">烬语者<small>EMBERSPEAKER</small></div><span>选择你的烬语者</span></header><div class="cards" role="listbox" aria-label="选择英雄"></div><section class="detail"></section>';this.show_.cam.position.set(0,1.9,6.5);this.show_.cam.lookAt(0,1.5,0);}
     const mode=MODES.find(m=>m.id===selection.mode);
     const back=h('button','mode-back','‹ 返回模式');back.onclick=()=>{this.selecting=false;this._disposeShowcase();sel.classList.add('hidden');g.title();};sel.querySelector('.mode-back')?.remove();sel.appendChild(back);
-    if(g.touchMode)sel.querySelector('.select-header>b').textContent=mode.name+' · '+(selection.mode==='story'?'七时之钟':CHAPTERS[selection.chapter-1].title);
     const list = sel.querySelector('.cards');
     list.innerHTML = '';
     let cur = CLASS_ORDER[2];
@@ -226,14 +260,18 @@ export class UI {
     const render = () => {
       for (const c of list.children){c.classList.toggle('on',c.dataset.cls===cur);c.setAttribute('aria-selected',String(c.dataset.cls===cur));}
       const C = CLASSES[cur], info = selection.mode==='story'?g.saveInfo(cur):null;
+      const progress = info ? `等级 ${info.level} · ${info.where ?? '故事模式'}` : '';
       const bars = Object.entries(C.stats).map(([k, v]) => `<div class="bar"><span>${k}</span><b style="width:${v * 20}%"></b></div>`).join('');
       const skills = CLASS_SKILLS[cur].map((s) => `<div class="sk" title="${s.name}：${s.desc}">${s.icon}<i>${s.name}</i></div>`).join('');
       detail.innerHTML = `<h2>${C.name}<small>${C.title}</small></h2><p>${C.desc}</p><div class="bars">${bars}</div>
         <div class="res">资源：<b>${C.res.name}</b>　主属性：<b>${{ str: '力量', dex: '敏捷', int: '智力' }[C.main]}</b></div><div class="sks">${skills}</div>
-        <div class="btns">${info ? `<button class="go">继续冒险</button><div class="saveinfo">存档：等级 ${info.level} · ${info.where ?? ''}</div><button class="new small">重新开始</button>` : '<button class="go">以此职业开始</button>'}</div>`;
+        <div class="btns"><button class="go">${info ? '继续冒险' : '以此职业开始'}</button>${progress ? `<div class="saveinfo">${progress}</div>` : ''}${info ? '<button class="new small">重新开始</button>' : ''}</div>`;
       if(g.touchMode){
         const roles={warrior:['近战 · 破甲','生存 / 爆发'],ranger:['远程 · 机动','单体 / 风筝'],mage:['远程 · 法术','范围 / 控场'],paladin:['近战 · 圣光','护盾 / 治疗'],necro:['远程 · 召唤','军团 / 消耗']}[cur];
-        detail.innerHTML=`<div class="hero-heading"><small>EMBER ${String(CLASS_ORDER.indexOf(cur)+1).padStart(2,'0')}</small><h2>${C.name}<small>${C.title}</small></h2><div class="hero-tags"><span>${roles[0]}</span><span>${roles[1]}</span></div></div><div class="hero-copy"><p>${C.desc}</p><div class="sks">${CLASS_SKILLS[cur].map((s,i)=>`<button class="sk" aria-label="预览 ${s.name}" data-preview="${i}">${s.icon}</button>`).join('')}</div><div class="ability-preview"></div><p class="hero-advice">${{warrior:'抓住重击后的破绽，近身压制；留意正面横扫。',ranger:'拉开距离持续输出；用翻滚躲开锁定地面的根刺。',mage:'火焰灼烧木甲，寒冰削弱追击；避免被蓄力冲撞命中。',paladin:'用护盾承受重击，圣光压制疫病；抓住收招空档反击。',necro:'军团分担近战压力；钟波会伤害召唤物，及时补充部队。'}[cur]}</p></div><div class="btns">${info?`<div class="saveinfo">Lv.${info.level} · ${info.where??'霜暮营地'}</div><button class="go">继续冒险 <span>→</span></button><button class="new small">重新开始</button>`:'<button class="go">踏入故事 <span>→</span></button>'}</div>`;
+        const saveInfo = progress ? `<div class="saveinfo">${progress}</div>` : '';
+        detail.innerHTML = `<div class="hero-heading"><h2>${C.name}<small>${C.title}</small></h2><div class="hero-tags"><span>${roles[0]}</span><span>${roles[1]}</span></div></div>
+          <div class="hero-copy"><div class="sks">${CLASS_SKILLS[cur].map((s,i)=>`<button class="sk" aria-label="预览 ${s.name}" data-preview="${i}">${s.icon}</button>`).join('')}</div><div class="hero-notes"><div class="ability-preview"></div><p>${C.desc}</p></div></div>
+          <footer class="btns">${saveInfo}<button class="go">${info ? '继续冒险' : '踏入故事'} <span aria-hidden="true">→</span></button><div class="hero-secondary-actions">${info ? '<button class="new">重新开始</button>' : ''}</div></footer>`;
         const preview=i=>{const skill=CLASS_SKILLS[cur][i];detail.querySelector('.ability-preview').innerHTML=`<b>${skill.name}</b><span>${skill.desc}</span>`;for(const b of detail.querySelectorAll('.sk'))b.classList.toggle('on',+b.dataset.preview===i);};
         for(const b of detail.querySelectorAll('.sk'))b.onclick=()=>preview(+b.dataset.preview);preview(0);
       }
@@ -266,7 +304,7 @@ export class UI {
     const key = new THREE.SpotLight(0xffb070, 260, 30, 0.6, 0.6, 1.6); key.position.set(3, 7, 4); key.castShadow = true; scene.add(key, key.target);
     const rim = new THREE.PointLight(0x6a8cff, 60, 14, 1.6); rim.position.set(-3, 3, -3); scene.add(rim);
     const floor = new THREE.Mesh(new THREE.CircleGeometry(6, 48).rotateX(-Math.PI / 2), g.materials.get('stoneFloor', 1.5)); floor.receiveShadow = true; scene.add(floor);
-    this.show_ = { scene, cam, actors: {}, cur: null, t: 0, fire: { x: 0, y: 0.1, z: 1.8, acc: 0 } };
+    this.show_ = { scene, cam, floor, key, actors: {}, cur: null, t: 0, fire: { x: 0, y: 0.1, z: 1.8, acc: 0 } };
   }
 
   _showcaseClass(cls) {
@@ -293,7 +331,13 @@ export class UI {
     g.gfx.renderer.render(S.scene, S.cam);
   }
 
-  _disposeShowcase() { if (this.show_) for (const a of Object.values(this.show_.actors)) a?.dispose(); this.show_ = null; }
+  _disposeShowcase() {
+    if (!this.show_) return;
+    for (const a of Object.values(this.show_.actors)) a?.dispose();
+    this.show_.floor.geometry.dispose();
+    this.show_.key.shadow.dispose();
+    this.show_ = null;
+  }
 
   // ================================================================== inventory
   toggleBag() {
